@@ -243,7 +243,7 @@ class CageObjectService:
             skew_image=image,
             precision=precision,
             offset=offset,
-            offset_amount=offset_amount,
+            extrusion=offset_amount,
             offset_group=OFFSET_VERTEX_GROUP_NAME,
             optimize_resample=optimize_resample,
             skew=skew,

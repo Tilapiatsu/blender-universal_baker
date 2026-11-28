@@ -3,8 +3,7 @@ from __future__ import annotations
 from ..core.registry_definition import registry_definition
 from ..parameter.baker_local.metadata_loader import MetadataLoader as metadata_loader_local
 from ..parameter.metadata import BindingMetadata, BindingType, ParameterMetadata
-from ..parameter.parameter import ParameterType
-from ..services.cage_object import CageObjectService
+from ..parameter.parameter import ParameterSource, ParameterType
 
 
 class DefinitionCage:
@@ -19,13 +18,14 @@ class DefinitionCage:
         b: tuple[BindingMetadata, ...] = (
             BindingMetadata(
                 binding_type=BindingType.MODIFIER_PROPERTY,
-                modifier=CageObjectService.MODIFIER_NAME,
-                property="properties.inputs.Socket_4.value",
+                modifier="GN_StorePosition",
+                property="properties.inputs.Socket_5.value",
             ),
         )
         p = ParameterMetadata(
-            identifier="cage_extrusion",
-            name="Cage Extrude",
+            identifier="extrusion",
+            name="Extrude",
+            source=ParameterSource.UI,
             default=0.1,
             description="The max displacement for the cage",
             type=ParameterType.FLOAT,
