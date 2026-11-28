@@ -177,7 +177,6 @@ class MaterialOverrideService:
     def restore(
         snapshots: list[MaterialSnapshot],
     ):
-
         for snapshot in snapshots:
             obj = snapshot.object
 

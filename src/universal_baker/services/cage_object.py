@@ -37,7 +37,7 @@ class CageObjectService:
 
     @classmethod
     def acquire(cls, target: UBK_TargetObject) -> bpy.types.Object:
-        LOG.debug(f"Acquire Cage Object for {target.object.name}")
+        LOG.info(f"Acquire Cage Object for {target.object.name}")
 
         settings_cage: UBK_CageSettings = target.settings_cage
 
@@ -243,7 +243,7 @@ class CageObjectService:
             skew_image=image,
             precision=precision,
             offset=offset,
-            offset_amount=offset_amount,
+            extrusion=offset_amount,
             offset_group=OFFSET_VERTEX_GROUP_NAME,
             optimize_resample=optimize_resample,
             skew=skew,

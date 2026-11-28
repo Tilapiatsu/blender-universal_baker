@@ -11,8 +11,6 @@ from .binding import ParameterBinding, ParameterBindingError
 if TYPE_CHECKING:
     from .parameter_context import ParameterContext
 
-LOG_SCOPE = "Modifier Binding"
-
 
 @dataclass
 class ModifierPropertyBinding(ParameterBinding):

@@ -12,6 +12,7 @@ from ..core.property_class_factory import ClassFactory
 from ..core.registry_baker import registry_baker
 from ..enum.image_colorspace import ImageColorSpace
 from ..enum.output_stage import OutputStage
+from ..logger.blender import TaskProgress
 from ..runtime.asset_setup import AssetSetup, BakerExecution
 from ..runtime.bake_objects import BakeObjects
 from ..runtime.bake_targets import BakeTargets
@@ -193,28 +194,31 @@ class BakerBase(ABC):
     def parameter_value(self, value_name: str, context: ParameterContext) -> Any:
         return None
 
-    def execute(self, ctx: BakeContext) -> None:
+    def execute(self, ctx: BakeContext):
         """Prepare, bake and cleanup all at once."""
-        with LOG.scope(LOG_SCOPE, scope_id=1):
-            LOG.info(f"{ctx.task!s}")
+        LOG.info(f"{ctx.task!s}")
 
-            try:
-                visibility_overrides = self.get_visibility_overrides(ctx)
-                self.invalidate_previous_output(ctx)
-                self.prepare(ctx)
+        try:
+            visibility_overrides = self.get_visibility_overrides(ctx)
+            self.invalidate_previous_output(ctx)
+            self.prepare(ctx)
 
-                with ExitStack() as stack:
-                    for vo in visibility_overrides:
-                        stack.enter_context(vo)
+            with ExitStack() as stack:
+                for vo in visibility_overrides:
+                    stack.enter_context(vo)
 
-                    self.bake(ctx)
+                self.bake(ctx)
 
-                self.update_baker(ctx)
-                self.export_file(ctx)
-                self.create_artifact(ctx)
+            yield TaskProgress(1.0, f"Baking {ctx.target.name}")
 
-            finally:
-                self.cleanup(ctx)
+            self.update_baker(ctx)
+            self.export_file(ctx)
+            self.create_artifact(ctx)
+
+        finally:
+            self.cleanup(ctx)
+
+        return "Baking Complete"
 
     def invalidate_previous_output(self, ctx: BakeContext):
         if not ctx.session.output_invalidated:
@@ -296,6 +300,11 @@ class BakerBase(ABC):
         if not ctx.task.has_multiple_targets:
             baker.accumulated_image = ctx.image.image
 
+            from ..runtime.runtime_manager import RuntimeManager
+
+            runtime = RuntimeManager.current(bpy.context)
+            runtime.image_preview.update(ctx.image.image, baker.accumulated_uuid)
+
     def create_artifact(self, ctx: BakeContext) -> None:
         LOG.debug("Creating Artifact ...")
 
@@ -319,7 +328,7 @@ class BakerBase(ABC):
 
         ctx.output = ctx.session.runtime.outputs.get(artifact)
         if ctx.output is None:
-            LOG.debug("Output Artifact not found")
+            LOG.error("Output Artifact not found", display_in_ui=True)
             return
 
         ctx.task.result.set_tileset(ctx.output.tileset, clear=True)
@@ -327,7 +336,7 @@ class BakerBase(ABC):
 
     def export_file(self, ctx: BakeContext) -> None:
         """Save Bake to disk."""
-        LOG.debug("Saving File to Disk ...")
+        LOG.info("Saving File to Disk ...")
         ImageServiceBake.save(ctx.image, ctx.task.color_management_info)
 
     def apply_parameters(self, ctx: BakeContext):

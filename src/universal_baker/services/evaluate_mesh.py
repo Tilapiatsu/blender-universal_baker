@@ -98,8 +98,9 @@ class EvaluateObject(Evaluate):
 
         if force or self.needs_evaluation:
             self.visibility_override.set_visibility()
-            LOG.debug(f"Evaluate Object {self.obj.name}")
-            depsgraph = bpy.context.evaluated_depsgraph_get()
+            with self._ensure_in_scene():
+                LOG.debug(f"Evaluate Object {self.obj.name}")
+                depsgraph = bpy.context.evaluated_depsgraph_get()
 
             self.evaluated_mesh = self.obj.evaluated_get(depsgraph)
             self.mesh = bpy.data.meshes.new_from_object(self.evaluated_mesh)

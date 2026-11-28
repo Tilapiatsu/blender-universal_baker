@@ -5,6 +5,7 @@ from enum import Enum, auto
 from uuid import uuid4
 
 from ..constant import LOG
+from ..logger.scopes.task_scope import TaskScope
 from ..logger.severity import Severity
 from ..logger_bake_middleware.bake_summary import BakeStatus, EventCategory
 from ..services.scene_prepare import ScenePrepare
@@ -32,6 +33,7 @@ class Job:
     current_task: int
     progress: float
     errors: list[str]
+    scope: TaskScope
 
     def __init__(self) -> None:
         self.scene_prepare = ScenePrepare()
@@ -41,6 +43,11 @@ class Job:
         self.current_task = 0
         self.progress = 0.0
         self.errors = []
+        self.scope = LOG.detached_scope(
+            "Job",
+            channel_id="main",
+            clear_ui_logs=True,
+        )
 
     @property
     def total_tasks(self) -> int:
@@ -53,7 +60,7 @@ class Job:
         self.status = JobStatus.CANCELLED
 
     def notify_started(self) -> None:
-        LOG.info("Job Started")
+        LOG.info("Job Started", display_in_ui=True)
 
     def notify_finished(self) -> None:
         # TODO: Find a way to make LOG.middleware.get() return object with typehint

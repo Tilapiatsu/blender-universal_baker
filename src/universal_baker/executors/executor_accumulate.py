@@ -24,7 +24,7 @@ class AccumulateExecutorInternal(TaskExecutor):
         self._cancel_requested = False
 
     def execute_task(self, session: ExecutionSession, execution: ExecutionTarget, task: AccumulateTask) -> TaskScope:
-        with LOG.scope(task.producer.name, scope_id=1) as scope:
+        with LOG.scope(task.producer.name) as scope:
             ctx = AccumulateContext(
                 session=session,
                 task=task,
@@ -33,6 +33,7 @@ class AccumulateExecutorInternal(TaskExecutor):
                 self.init_task_message(session),
                 scope_state=ScopeState.ENTER,
                 category=EventCategory.ACCUMULATE,
+                display_in_ui=True,
             )
             execution.execute(
                 session=session,

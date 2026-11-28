@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
 import bpy
 
 from ..constant import LOG
@@ -19,7 +22,7 @@ class ImageServiceBase:
 
     @classmethod
     def init_resource(cls, image: bpy.types.Image, output_settings: OutputSettings, is_udim: bool) -> ImageResource:
-        LOG.debug(f"Init Image Resource : {image.name}")
+        LOG.debug(f"Init Image Resource : {image.name}", display_in_ui=True)
         resource = ImageResource.create(
             width=output_settings.path.width,
             height=output_settings.path.height,
@@ -40,10 +43,10 @@ class ImageServiceBase:
         """
         Acquire the destination image for this task.
         """
-        LOG.debug("Acquire image ...")
+        LOG.debug("Acquire image ...", display_in_ui=True)
 
         if resource.image is not None:
-            LOG.debug("Update existing Image")
+            LOG.debug("Update existing Image", display_in_ui=True)
             cls.configure(resource, task)
             return resource
 
@@ -56,7 +59,7 @@ class ImageServiceBase:
             resource.created = True
 
         elif cls.is_image_settings_changed(image, resource):
-            LOG.debug("Image Settings has changed, recreating it")
+            LOG.debug("Image Settings has changed, recreating it", display_in_ui=True)
             bpy.data.images.remove(image)
             image = cls.create(resource, task.uv_layout.udim_tiles)
             resource.created = True
@@ -73,7 +76,7 @@ class ImageServiceBase:
         resource: ImageResource,
         color_management_info: ColorManagementInfo | None = None,
     ) -> None:
-        LOG.debug(f'Save Image Resource "{resource.name}"')
+        LOG.debug(f'Save Image Resource "{resource.name}"', display_in_ui=True)
 
         if resource.image is None:
             return
@@ -88,7 +91,7 @@ class ImageServiceBase:
                 image.save_render(str(resource.filepath), scene=bpy.context.scene)
         else:
             image.save()
-            LOG.debug(f"Saving file : {resource.filepath}")
+            LOG.info(f"Saving file : {resource.filepath}", display_in_ui=True)
 
         image.pack()
 
@@ -123,7 +126,7 @@ class ImageServiceBase:
         """
         Populate the resource from the Task.
         """
-        LOG.debug(f"Setting up ressource from task {task.output_name}")
+        LOG.debug(f"Setting up ressource from task {task.output_name}", display_in_ui=True)
 
         image_settings = task.output_context.output_settings.image
         color_settings = task.output_context.output_settings.color
@@ -137,7 +140,7 @@ class ImageServiceBase:
         )
         resource.image_format_settings = image_settings
         resource.is_udim = task.uv_layout.image_layout == ImageLayout.UDIM
-        LOG.debug(f"Configure Image to {task.uv_layout.image_layout.value}")
+        LOG.debug(f"Configure Image to {task.uv_layout.image_layout.value}", display_in_ui=True)
 
         resource.filepath = task.absolute_filepath
 
@@ -147,14 +150,14 @@ class ImageServiceBase:
             resource.remove_image()
 
         if resource.name not in bpy.data.images:
-            LOG.debug(f"Create Image : {resource.name}")
+            LOG.debug(f"Create Image : {resource.name}", display_in_ui=True)
             image = bpy.data.images.new(
                 name=resource.name,
                 width=resource.width,
                 height=resource.height,
                 alpha=resource.image_format_settings.alpha,
                 float_buffer=resource.image_format_settings.float_buffer,
-                tiled=resource.is_udim,
+                tiled=False,
             )
             image.colorspace_settings.name = resource.colorspace
 
@@ -162,7 +165,7 @@ class ImageServiceBase:
                 resource.image = image
                 cls.add_udim_tiles(resource, tiles)
         else:
-            LOG.debug(f"Image found : {resource.name}")
+            LOG.debug(f"Image found : {resource.name}", display_in_ui=True)
             image = cls.find(resource.name)
             assert image is not None
             image.scale(resource.width, resource.height)
@@ -253,7 +256,7 @@ class ImageServiceBase:
                 r.scale(width, height)
 
     @classmethod
-    def add_udim_tiles_bak(cls, resource: ImageResource, tiles: tuple[tuple[int, int], ...]) -> None:
+    def add_udim_tiles(cls, resource: ImageResource, tiles: tuple[tuple[int, int], ...]) -> None:
         LOG.debug("Adding UDIM Tile")
         image = resource.image
 
@@ -264,22 +267,32 @@ class ImageServiceBase:
         assert image is not None
         assert image.tiles is not None
 
+        # Fisrt set filepath to single image
+        tiled_image_filepath = str(resource.filepath)
+        single_image_filepath = Path(str(resource.filepath).replace(".<UDIM>", ""))
+        image.filepath_raw = str(single_image_filepath)
+        image.save()
         cls.clear_tiles(resource)
 
         for tile in tiles:
             number = UVService.tile_number(*tile)
             LOG.debug(f"create UDIM Tile {number}")
-            image_tile = image.tiles.new(number, label=str(number))
 
-        first_tile = image.tiles.get(1001)
-        if first_tile is not None and 1001 not in UVService.tile_numbers(tiles):
-            image.tiles.remove(first_tile)
+            shutil.copy(
+                single_image_filepath,
+                single_image_filepath.parent
+                / (single_image_filepath.stem + f".{number}" + single_image_filepath.suffix),
+            )
 
+        image.filepath_raw = tiled_image_filepath
+        image.source = "TILED"
+        image.reload()
         image.update()
+        single_image_filepath.unlink(missing_ok=True)
 
     # https://blender.stackexchange.com/questions/274964/how-to-add-udim-tiles-to-an-image-and-fill-them-via-python
     @classmethod
-    def add_udim_tiles(cls, resource: ImageResource, tiles: tuple[tuple[int, int], ...]) -> None:
+    def add_udim_tiles_bak_00(cls, resource: ImageResource, tiles: tuple[tuple[int, int], ...]) -> None:
         LOG.debug(f"Add tiles to ressource : {tiles}")
         context = bpy.context
         areas = context.screen.areas
@@ -341,6 +354,25 @@ class ImageServiceBase:
         # if context.area changed, restore back
         if context.area.ui_type != old_area_type and old_area_type is not None:
             context.area.ui_type = old_area_type
+
+    @classmethod
+    def add_udim_tiles_bak_01(cls, resource: ImageResource, tiles: tuple[tuple[int, int], ...]) -> None:
+        LOG.debug(f"Add tiles to ressource : {tiles}")
+        if resource.image is None:
+            return
+
+        image = resource.image
+        existing = {tile.number for tile in image.tiles}
+
+        for tile_number in sorted(tiles):
+            tile = UVService.tile_number(*tile_number)
+
+            if tile in existing:
+                continue
+
+            image.tiles.new(tile)
+
+        image.update()
 
     @classmethod
     def clear_tiles(cls, resource: ImageResource):

@@ -37,7 +37,7 @@ class CageSkewInfo(AssetInfo):
     skew_image: bpy.types.Image | None
     precision: float | None
     offset: bool | None
-    offset_amount: float | None
+    extrusion: float | None
     offset_group: str | None
     optimize_resample: bool | None
     skew: bool | None

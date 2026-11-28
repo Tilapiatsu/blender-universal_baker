@@ -201,7 +201,7 @@ class AssetExternalBakeSetup(AssetExternalSetupBase):
             return setup
 
         except Exception:
-            LOG.error("Preparation Failed")
+            LOG.error("Preparation Failed", display_in_ui=True)
             setup.cleanup()
 
             # The prototype itself was appended from the
@@ -265,7 +265,7 @@ class AssetExternalCagePortalSetup(AssetExternalSetupBase):
             return setup
 
         except Exception:
-            LOG.error("Preparation Failed")
+            LOG.error("Preparation Failed", display_in_ui=True)
             setup.cleanup()
 
             # The prototype itself was appended from the
@@ -405,7 +405,7 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
             return setup
 
         except Exception:
-            LOG.error("Preparation Failed")
+            LOG.error("Preparation Failed", display_in_ui=True)
             setup.cleanup()
             raise RuntimeError
 
@@ -418,7 +418,7 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
     ):
         definition = registry_definition.get_custom("BAKE_CLIPPING_PREVIEW")
         if definition is None:
-            LOG.error("Parameter definition not found")
+            LOG.error("Parameter definition not found", display_in_ui=True)
             return
 
         source_info = cls._get_source_info(max_ray_distance=max_ray_distance)
@@ -427,7 +427,7 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
         LOG.debug("Applying Cage Clipping parameters")
 
         if setup.sources is None:
-            LOG.error("Source Objects are not registered properly")
+            LOG.error("Source Objects are not registered properly", display_in_ui=True)
             return
 
         materials = []
@@ -541,7 +541,7 @@ class AssetExternalCageSkewRemesherSetup(AssetExternalSetupBase):
             return setup
 
         except Exception:
-            LOG.error("Preparation Failed")
+            LOG.error("Preparation Failed", display_in_ui=True)
             setup.cleanup()
 
             # NOTE: The prototype itself was appended from the
@@ -572,7 +572,7 @@ class AssetExternalCageSkewRemesherSetup(AssetExternalSetupBase):
     ):
         definition = registry_definition.get_custom("SKEW_REMESHER")
         if definition is None:
-            LOG.error("Parameter definition not found")
+            LOG.error("Parameter definition not found", display_in_ui=True)
             return
 
         # NOTE: Applying to Target
@@ -607,7 +607,7 @@ class AssetExternalCageSkewRemesherSetup(AssetExternalSetupBase):
             skew_image=image,
             precision=precision,
             offset=offset,
-            offset_amount=offset_amount,
+            extrusion=offset_amount,
             offset_group=OFFSET_VERTEX_GROUP_NAME,
             optimize_resample=optimize_resample,
             skew=True,

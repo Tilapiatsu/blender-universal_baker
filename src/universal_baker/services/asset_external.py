@@ -20,7 +20,6 @@ class AssetExternalService:
 
     @staticmethod
     def load_prototype(asset: AssetExtrenal, setup: AssetSetup) -> bpy.types.Object:
-
         LOG.debug(f"Loading Prototype : {asset.filepath}")
         filepath = Path(asset.filepath)
 

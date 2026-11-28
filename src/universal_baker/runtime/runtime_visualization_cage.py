@@ -182,10 +182,15 @@ class CageVisualizationRuntime:
         try:
             self._updating_parameters = True
 
-            definition = registry_definition.get_custom("SKEW_REMESHER")
+            definition_skew = registry_definition.get_custom("SKEW_REMESHER")
+            definition_cage = registry_definition.get_local("CAGE")
 
-            if definition is None:
+            if definition_skew is None:
                 LOG.error("Definition SKEW_REMESHER not found")
+                return
+
+            if definition_cage is None:
+                LOG.error("Definition CAGE not found")
                 return
 
             if not self.active or self.target_uuid is None or self.cage_name is None:
@@ -196,11 +201,13 @@ class CageVisualizationRuntime:
             if cage is None:
                 LOG.error("Cage not found")
 
+            projection_target = self.cage_asset_setup.projection_target if self.cage_asset_setup is not None else None
+
             from ..parameter.parameter_applier import ParameterApplier
             from ..parameter.parameter_context import ParameterContext
             from ..services.parameter_service import ParameterService
 
-            snapshot = ParameterService.snapshot_asset(definition, source_info)
+            snapshot = ParameterService.snapshot_asset(definition_skew, source_info)
 
             context = ParameterContext(
                 object=cage,
@@ -216,7 +223,16 @@ class CageVisualizationRuntime:
                 LOG.error("Source Objects are not registered properly")
                 return
 
-            ParameterApplier.apply(definition, snapshot, context)
+            ParameterApplier.apply(definition_skew, snapshot, context)
+
+            if projection_target is not None:
+                print("update projection target")
+                parameter_context = ParameterContext(
+                    object=projection_target,
+                    scene=bpy.context.scene,
+                )
+
+                ParameterApplier.apply_regular(definition_cage, snapshot, parameter_context)
 
         finally:
             self._updating_parameters = False
@@ -251,6 +267,8 @@ class CageVisualizationRuntime:
                 LOG.debug("Not active, no Target or not Cage")
                 return
 
+            from ..parameter.parameter_applier import ParameterApplier
+            from ..parameter.parameter_context import ParameterContext
             from ..services.parameter_service import ParameterService
 
             source_info = SourcesInfo(
