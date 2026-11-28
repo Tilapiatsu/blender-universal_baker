@@ -60,7 +60,7 @@ class BakeMaterialSetup:
     _restored: bool = False
 
     def restore(self) -> None:
-        LOG.info("Restoring Initial Materials", display_in_ui=True)
+        LOG.debug("Restoring Initial Materials", display_in_ui=True)
         if self._restored:
             return
 
@@ -143,7 +143,7 @@ class BakeMaterialService:
 
     @classmethod
     def prepare(cls, targets: list[bpy.types.Object], sources: list[bpy.types.Object]) -> BakeMaterialSetup:
-        LOG.info("Preparing bake materials", display_in_ui=True)
+        LOG.debug("Preparing bake materials", display_in_ui=True)
         setup = BakeMaterialSetup()
 
         try:

@@ -126,7 +126,7 @@ class ImageServiceBase:
         """
         Populate the resource from the Task.
         """
-        LOG.info(f"Setting up ressource from task {task.output_name}", display_in_ui=True)
+        LOG.debug(f"Setting up ressource from task {task.output_name}", display_in_ui=True)
 
         image_settings = task.output_context.output_settings.image
         color_settings = task.output_context.output_settings.color
@@ -140,7 +140,7 @@ class ImageServiceBase:
         )
         resource.image_format_settings = image_settings
         resource.is_udim = task.uv_layout.image_layout == ImageLayout.UDIM
-        LOG.info(f"Configure Image to {task.uv_layout.image_layout.value}", display_in_ui=True)
+        LOG.debug(f"Configure Image to {task.uv_layout.image_layout.value}", display_in_ui=True)
 
         resource.filepath = task.absolute_filepath
 
