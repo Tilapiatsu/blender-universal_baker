@@ -251,6 +251,8 @@ class CageVisualizationRuntime:
                 LOG.debug("Not active, no Target or not Cage")
                 return
 
+            from ..parameter.parameter_applier import ParameterApplier
+            from ..parameter.parameter_context import ParameterContext
             from ..services.parameter_service import ParameterService
 
             source_info = SourcesInfo(
