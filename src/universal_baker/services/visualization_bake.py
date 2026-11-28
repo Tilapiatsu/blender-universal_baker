@@ -423,7 +423,7 @@ class BakeVisualizationService:
             )
 
         if isinstance(data, PreviewData):
-            cls._runtime.set_object_visibilities(cls._prepare_objects_preview_visibility())
+            cls._runtime.set_object_visibilities(cls._prepare_objects_preview_visibility([data.projection_target]))
             cls._runtime.set_temp_collection(cls._prepare_temp_collection())
             cls._create_temp_collection()
 
@@ -503,12 +503,15 @@ class BakeVisualizationService:
         return collection
 
     @classmethod
-    def _prepare_objects_preview_visibility(cls) -> list[VisibilityOverride]:
+    def _prepare_objects_preview_visibility(
+        cls, overriden_objects: list[bpy.types.Object] | None = None
+    ) -> list[VisibilityOverride]:
 
         from ..core.controller import BakeController
 
         overrides = []
-        overriden_objects = []
+        if overriden_objects is None:
+            overriden_objects = []
         bake_group = BakeController.active_bake_group(bpy.context)
         if bake_group is None:
             raise RuntimeError("No active Bake Group")
@@ -533,6 +536,7 @@ class BakeVisualizationService:
             visibility_override = VisibilityOverride(target.object, viewport=False)
             overrides.append(visibility_override)
             overriden_objects.append(target.object)
+            overriden_objects.append(target.settings_cage.cage_object)
 
             for source in target.source_object_list:
                 visibility_override = VisibilityOverride(
@@ -556,7 +560,6 @@ class BakeVisualizationService:
             visibility_override = VisibilityOverride(
                 obj=o,
                 viewport=False,
-                show=False,
             )
 
             overrides.append(visibility_override)
