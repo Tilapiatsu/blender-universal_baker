@@ -27,13 +27,13 @@ inputing 10% of the resulution for exemple
 - [ ] Map Denoising ?
 - [ ] Improve user control, feedback and reports
   - [ ] Add LOG in 3D viewport
-  - [ ] Add LOG into a panel
+  - [X] Add LOG into a panel
   - [ ] Add LOG into text datablock ?
   - [ ] Add Operator to open .log file in text editor
-  - [ ] Add Cancel, Pause, Resume Process -> does the executor need to be executed through a modal operators ?
-  - [ ] Add progress bar : In 3D Viewport ? In the UI ? Both ?
+  - [/] Add Cancel, Pause, Resume Process -> does the executor need to be executed through a modal operators ?
+  - [/] Add progress bar : In 3D Viewport ? In the UI ? Both ?
 - [X] Every Adder ( Bake Group, Baker, Packer ) need to have a name collision prevention mechanism
-- [ ] add check for target objects without UV -> Skip the mesh and raise a warning or block the execution of the bake ?
+- [X] add check for target objects without UV -> Skip the mesh and raise a warning or block the execution of the bake ?
 - [ ] add dynamic description to get and explain the registered tokens and transforms for filename
 - [ ] add a debug option in the preference who allow to:
   - [ ] display uuid in the using
@@ -78,6 +78,6 @@ inputing 10% of the resulution for exemple
 
 ## QOL
 
-- [ ] force disable render visibility on all objects except the target objects before baking and recover after ?
-- [ ] Select the target/source object when selected from the UIList
+- [X] force disable render visibility on all objects except the target objects before baking and recover after ?
+- [X] Select the target/source object when selected from the UIList
 - [ ] add an option to match render visibility to viewport visibility to prevent rendering hidden objects ?
