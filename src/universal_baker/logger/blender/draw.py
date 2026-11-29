@@ -179,13 +179,6 @@ def _draw_message(layout, entry, sink_key, indent: int):
 
 
 def _draw_message_details(layout, event, indent: int):
-    # _draw_indent(
-    #     sink_key=None,
-    #     entry=None,
-    #     layout=layout,
-    #     indent=indent,
-    #     draw_indent=False,
-    # )
     column = layout.column(align=True)
 
     if event.exception is not None:
@@ -280,9 +273,9 @@ def draw_logger_panel(layout, context, runtime):
     settings = getattr(context.window_manager, property_name, None)
 
     if settings is not None:
-        draw_filter_controls(layout, settings)
-        layout.separator()
         draw_control(layout)
+        layout.separator()
+        draw_filter_controls(layout, settings)
         layout.separator()
         ui_filter = build_ui_filter(settings)
     else:

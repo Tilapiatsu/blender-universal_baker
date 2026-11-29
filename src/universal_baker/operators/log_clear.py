@@ -18,7 +18,7 @@ class UBK_OT_BakeCancel(UBK_OT_Base):
 
     def execute(self, context):
         LOG.clear_ui_sinks()
-        self.info("Job Cleared successfully.")
+        self.info("Job Logs Cleared successfully.")
         return {"FINISHED"}
 
 
