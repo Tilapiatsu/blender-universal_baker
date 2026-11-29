@@ -1,6 +1,7 @@
 from . import (
     bake_all,
     bake_and_pack_all,
+    bake_cancel,
     bake_group,
     bake_map,
     bake_target,
@@ -40,6 +41,7 @@ modules = (
     bake_target,
     packer_add,
     packer_remove,
+    bake_cancel,
     pack_all,
     pack_selected,
     pack_mapping_fix,

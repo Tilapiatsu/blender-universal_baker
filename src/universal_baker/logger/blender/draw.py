@@ -36,6 +36,10 @@ def draw_filter_controls(layout, settings):
     row.prop(settings, "show_error", text="Error")
 
 
+def draw_control(layout):
+    layout.operator("ubk.bake_cancel")
+
+
 def _format_duration(duration: float | None) -> str:
     if duration is None:
         return ""
@@ -275,6 +279,8 @@ def draw_logger_panel(layout, context, runtime):
 
     if settings is not None:
         draw_filter_controls(layout, settings)
+        layout.separator()
+        draw_control(layout)
         layout.separator()
         ui_filter = build_ui_filter(settings)
     else:

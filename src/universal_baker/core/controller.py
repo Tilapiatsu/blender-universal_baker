@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     from ..properties.baker import UBK_Baker
     from ..properties.object import UBK_TargetObject
 
+_EXECUTOR: Executor | None = None
+
 
 class BakeController:
     """Main application controller.
@@ -465,11 +467,12 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=task_types,
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
 
         return (
             True,
@@ -507,11 +510,12 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=task_types,
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
 
         return (
             True,
@@ -549,11 +553,12 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=task_types,
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
 
         return (
             True,
@@ -591,11 +596,12 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=task_types,
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
 
         return (
             True,
@@ -625,13 +631,14 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=[
                 PackingTask,
             ],
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
 
         return (
             True,
@@ -669,11 +676,12 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=task_types,
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
         return (
             True,
             job,
@@ -698,15 +706,32 @@ class BakeController:
         else:
             execution = Execution.INTERNAL
 
-        executor = Executor(
+        global _EXECUTOR
+        _EXECUTOR = Executor(
             execution=execution,
             task_types=[
                 PackingTask,
             ],
         )
-        executor.start_job(context, job)
+        _EXECUTOR.start_job(context, job)
 
         return (
             True,
             job,
         )
+
+    @staticmethod
+    def invalidate_executor():
+        global _EXECUTOR
+        _EXECUTOR = None
+
+    @staticmethod
+    def is_executor_running() -> bool:
+        return _EXECUTOR is not None
+
+    @staticmethod
+    def cancel_current_executor() -> bool:
+        if _EXECUTOR is None:
+            return False
+
+        _EXECUTOR.cancel()

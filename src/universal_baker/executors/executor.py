@@ -175,17 +175,14 @@ class Executor:
                         task=task,
                     )
                     LOG.info(
-                        f"Task ended with {result_scope.status.name.capitalize()} "
-                        f"in {result_scope.duration:.2f}s",
+                        f"Task ended with {result_scope.status.name.capitalize()} in {result_scope.duration:.2f}s",
                         display_in_ui=True,
                     )
 
                 # Yield only after task.scope and all scopes created inside
                 # execute_task have exited. Never suspend the generator while
                 # the synchronous scope stack contains a task scope.
-                yield TaskProgress(
-                    message=f"Completed {index + 1} / {job.total_tasks}: {task.name}"
-                )
+                yield TaskProgress(message=f"Completed {index + 1} / {job.total_tasks}: {task.name}")
 
         self.after_job_tasks(session)
 
@@ -210,8 +207,7 @@ class Executor:
                             task=task,
                         )
                         LOG.info(
-                            f"Task ended with {result_scope.status.name.capitalize()} "
-                            f"in {result_scope.duration:.2f}s",
+                            f"Task ended with {result_scope.status.name.capitalize()} in {result_scope.duration:.2f}s",
                             display_in_ui=True,
                         )
             self.after_job(session)
@@ -264,12 +260,13 @@ class Executor:
         pass
 
     def cancel(self) -> None:
+        from ..core.controller import BakeController
+
         self._cancel_requested = True
         if self._modal_runner is not None:
             self._modal_runner.cancel()
+        BakeController.invalidate_executor()
 
     @property
     def cancelled(self) -> bool:
-        return self._cancel_requested or bool(
-            self._modal_runner is not None and self._modal_runner.scope.is_cancelled
-        )
+        return self._cancel_requested or bool(self._modal_runner is not None and self._modal_runner.scope.is_cancelled)
