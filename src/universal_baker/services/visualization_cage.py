@@ -329,15 +329,18 @@ class CageVisualizationService:
             return False
 
         if target is None or target.object is None:
-            LOG.warning("Cannot visualize cage: target object is missing")
+            LOG.warning("Cannot visualize cage: target object is missing", display_in_ui=True)
             return False
 
         if not cls._target_uses_cage(target):
-            LOG.debug(f"Cage visualization ignored for {target.object.name}: cage disabled")
+            LOG.debug(f"Cage visualization ignored for {target.object.name}: cage disabled", display_in_ui=True)
             return False
 
         if cls.is_active():
             cls.disable(disable_property=False)
+
+        if not cls._check_valid_uv_layer(target):
+            return False
 
         LOG.debug(f"Enabling Cage Visualization | {target.object.name}")
         from ..services.visualization_bake import BakeVisualizationService
@@ -509,6 +512,9 @@ class CageVisualizationService:
 
     @classmethod
     def enable_skew_edit(cls, target: UBK_TargetObject, preview_bake: bool = False) -> bool:
+        if not cls._check_valid_uv_layer(target):
+            return False
+
         if not target.settings_cage.is_skew_correction_enabled:
             cls._acquire_skew_image(target)
 
@@ -551,6 +557,18 @@ class CageVisualizationService:
 
         if image is not None:
             bpy.data.images.remove(image)
+
+    @staticmethod
+    def _check_valid_uv_layer(target: UBK_TargetObject) -> bool:
+        if not target.is_uv_layer_valid:
+            LOG.critical(f"{target.object.name} doesn't have a uv layer named {target.uv_layer}", display_in_ui=True)
+            set_edit_cage(False)
+            set_edit_skew(False)
+            set_bake_preview(False)
+
+            return False
+
+        return True
 
     # ---------------------------------------------------------
     # Skew

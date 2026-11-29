@@ -7,20 +7,27 @@ from ..constant import LOG
 
 class UVService:
     @staticmethod
-    def detect_udim_tiles(obj, uv_name) -> tuple:
-        tiles = set()
-
+    def is_valid_uv_layer(obj, uv_layer_name: str):
         mesh = obj.data
 
         if mesh is None:
             LOG.critical(f"Object {obj.name} doesn't have data", display_in_ui=True)
+            return False
+
+        uv_layer = obj.data.uv_layers.get(uv_layer_name)
+
+        return uv_layer is not None
+
+    def detect_udim_tiles(self, obj, uv_layer_name: str) -> tuple:
+        tiles = set()
+
+        if not self.is_valid_uv_layer(obj, uv_layer_name):
+            LOG.critical(f"Object {obj.name} doesn't have uv named {uv_layer_name}", display_in_ui=True)
             return tuple(tiles)
 
-        uv_layer = obj.data.uv_layers.get(uv_name)
+        mesh = obj.data
 
-        if uv_layer is None:
-            LOG.critical(f"Object {obj.name} doesn't have uv named {uv_name}", display_in_ui=True)
-            return tuple(tiles)
+        uv_layer = obj.data.uv_layers.get(uv_layer_name)
 
         for loop in mesh.loops:
             uv = uv_layer.data[loop.index].uv

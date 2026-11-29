@@ -10,6 +10,7 @@ from bpy.props import (
 )
 from bpy.types import PropertyGroup
 
+from ..services.uv import UVService
 from ..services.visualization_cage import update_active_source
 from .settings_cage import UBK_CageSettings
 
@@ -87,6 +88,10 @@ class UBK_TargetObject(PropertyGroup):
     @property
     def have_source(self) -> bool:
         return len(self.source_object_list) > 0
+
+    @property
+    def is_uv_layer_valid(self):
+        return UVService.is_valid_uv_layer(self.object, self.uv_layer)
 
     def ensure_cage_object(self) -> None:
         if not self.have_source or self.settings_cage.cage_mode == "OBJECT":
