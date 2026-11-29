@@ -37,7 +37,9 @@ def draw_filter_controls(layout, settings):
 
 
 def draw_control(layout):
-    layout.operator("ubk.bake_cancel")
+    row = layout.row(align=True)
+    row.operator("ubk.bake_cancel")
+    row.operator("ubk.clear_logs", text="", icon="TRASH")
 
 
 def _format_duration(duration: float | None) -> str:

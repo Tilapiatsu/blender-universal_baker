@@ -115,7 +115,6 @@ class Executor:
             self.after_job(session)
             if job.status is JobStatus.RUNNING:
                 job.status = JobStatus.FINISHED
-            return session
 
         except TaskCancelled:
             job.cancel()
@@ -245,7 +244,9 @@ class Executor:
         pass
 
     def after_job(self, session: ExecutionSession) -> None:
-        pass
+        from ..core.controller import BakeController
+
+        BakeController.invalidate_executor()
 
     def before_job_tasks(self, session: ExecutionSession) -> None:
         pass

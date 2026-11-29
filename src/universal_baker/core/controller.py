@@ -735,3 +735,5 @@ class BakeController:
             return False
 
         _EXECUTOR.cancel()
+
+        return True

@@ -66,13 +66,16 @@ class Logger:
             **metadata,
         )
 
+    def clear_ui_sinks(self):
+        ui_sinks = self.ui_sinks
+        for s in ui_sinks:
+            s.clear()
+
     def detached_scope(self, name: str, weight: float = 1.0, *, parent=None, **metadata):
         """Create a scope without implicitly attaching it to the active stack."""
         clear_ui_logs = metadata.get("clear_ui_logs", None)
         if clear_ui_logs:
-            ui_sinks = self.ui_sinks
-            for s in ui_sinks:
-                s.clear()
+            self.clear_ui_sinks()
 
         return self.scope(name, weight, detached=True, parent=parent, **metadata)
 
