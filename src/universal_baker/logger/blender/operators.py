@@ -43,7 +43,6 @@ class LOGGER_OT_ToggleEntry(bpy.types.Operator):
     def execute(self, context):
         sink = _SINKS.get(self.sink_key)
         if sink is None:
-            print("sink is None")
             return {"CANCELLED"}
 
         if self.action == "TOGGLE_EXPANDED":

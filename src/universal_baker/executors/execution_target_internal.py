@@ -75,6 +75,7 @@ class ExecutorInternal(ExecutionTarget):
         """
         Hook called after every task.
         """
+        LOG.toggle_completed_ui_sink_entries(False)
 
     def cancel(self) -> None:
         self._cancel_requested = True

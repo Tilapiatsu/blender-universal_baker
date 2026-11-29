@@ -51,11 +51,7 @@ class UIEntry:
         if self.event is None:
             return False
 
-        return (
-            self.event.exception is not None
-            or self.event.traceback_text is not None
-            or bool(self.event.data)
-        )
+        return self.event.exception is not None or self.event.traceback_text is not None or bool(self.event.data)
 
     def add_child(self, child: UIEntry):
         child.parent = self
@@ -75,3 +71,12 @@ class UIEntry:
             parent = parent.parent
 
         return depth
+
+    def toggle_completed_entries(self, value: bool):
+        for s in self.children:
+            s.toggle_completed_entries(value)
+
+        if self.expanded != value and self.progress is not None and self.progress == 1.0:
+            self.expanded = value
+        if self.details_expanded != value and self.progress is not None and self.progress == 1.0:
+            self.details_expanded = value

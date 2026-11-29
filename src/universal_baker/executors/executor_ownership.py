@@ -48,29 +48,6 @@ class OwnershipMaskExecutorInternal(TaskExecutor):
 
         return scope
 
-    def before_job(self, session: ExecutionSession) -> None:
-        """
-        Hook called before the first task.
-        """
-        pass
-
-    def after_job(self, session: ExecutionSession) -> None:
-        """
-        Hook called after the last task.
-        """
-
-    def before_task(self, ctx: ExecutionContext) -> None:
-        """
-        Hook called before every task.
-        """
-        pass
-
-    def after_task(self, ctx: ExecutionContext) -> None:
-        """
-        Hook called after every task.
-        """
-        pass
-
     def cancel(self) -> None:
         self._cancel_requested = True
 

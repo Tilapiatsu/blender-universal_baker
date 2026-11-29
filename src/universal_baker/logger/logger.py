@@ -71,6 +71,11 @@ class Logger:
         for s in ui_sinks:
             s.clear()
 
+    def toggle_completed_ui_sink_entries(self, value: bool):
+        ui_sinks = self.ui_sinks
+        for s in ui_sinks:
+            s.toggle_completed_entries(value)
+
     def detached_scope(self, name: str, weight: float = 1.0, *, parent=None, **metadata):
         """Create a scope without implicitly attaching it to the active stack."""
         clear_ui_logs = metadata.get("clear_ui_logs", None)

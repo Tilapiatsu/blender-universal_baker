@@ -80,7 +80,7 @@ class Executor:
             raise RuntimeError("This Executor already has a running modal job")
         self._cancel_requested = False
         runner = ModalTaskRunner(
-            LOG,
+            logger=LOG,
             interval=0.05,
             steps_per_tick=1,
             on_error=lambda exc: traceback.print_exception(type(exc), exc, exc.__traceback__),

@@ -177,10 +177,7 @@ class UISink(BaseSink):
         if entry.event is None:
             return False
 
-        return (
-            self.filter.accepts_channel(entry.channel)
-            and self.filter.accepts_severity(entry.event.severity)
-        )
+        return self.filter.accepts_channel(entry.channel) and self.filter.accepts_severity(entry.event.severity)
 
     # ---------------------------------------------------------
     # Entry interaction
@@ -208,6 +205,32 @@ class UISink(BaseSink):
         entry.details_expanded = not entry.details_expanded
         self._notify_changed()
         return True
+
+    def set_entry_toggle(self, entry_id: int, value: bool):
+        entry = self.get_entry(entry_id)
+
+        if entry is None or not entry.is_scope:
+            return False
+
+        entry.expanded = value
+        self._notify_changed()
+        return True
+
+    def set_detail_toggle(self, entry_id: int, value: bool) -> bool:
+        entry = self.get_entry(entry_id)
+
+        if entry is None or not entry.is_message or not entry.has_details:
+            return False
+
+        entry.details_expanded = value
+        self._notify_changed()
+        return True
+
+    def toggle_completed_entries(self, value: bool):
+        for s in self._roots:
+            s.toggle_completed_entries(value)
+
+        self._notify_changed()
 
     # ---------------------------------------------------------
     # Listeners
