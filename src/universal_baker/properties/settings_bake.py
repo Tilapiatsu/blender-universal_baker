@@ -22,11 +22,6 @@ class UBK_BakeSettings(UBK_Settings):
         default="GPU",
     )
 
-    use_multires: bpy.props.BoolProperty(
-        name="Bake From Multires",
-        default=False,
-    )
-
     margin: bpy.props.IntProperty(
         name="Margin",
         default=16,

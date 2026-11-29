@@ -12,7 +12,6 @@ class BakeRenderSettings:
     # upsampling: str = "1"
     target: str = "IMAGE_TEXTURES"
     use_clear: bool = True
-    use_multires: bool = False
 
 
 @dataclass(slots=True)
