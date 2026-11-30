@@ -62,6 +62,7 @@ class BakeVisualizationRuntime:
         self._temp_collection: TempCollection | None = None
         self._temp_objects: list[TempObject] | None = None
         self._bake_targets: list[BakeTargets] | None = None
+        self.active_color_attributes: dict[str, tuple[str | None, int]] = {}
 
     # ------------------------------------------------------------------
     # State
@@ -174,13 +175,16 @@ class BakeVisualizationRuntime:
                     )
                 else:
                     temp = temp_obj.get(o.target)
-                    self._bake_targets.append(
-                        BakeTargets(
-                            uuid=o.uuid,
-                            target=temp,
-                            sources=[],
+                    if temp is not None:
+                        self._bake_targets.append(
+                            BakeTargets(
+                                uuid=o.uuid,
+                                target=temp,
+                                sources=[],
+                            )
                         )
-                    )
+                    else:
+                        self._bake_targets.append(BakeTargets(uuid=o.uuid, target=o.target, sources=[]))
 
         return self._bake_targets
 
@@ -396,6 +400,7 @@ class BakeVisualizationRuntime:
         self._object_visibilities = []
         self._temp_collection = None
         self._temp_objects = None
+        self.active_color_attributes.clear()
 
     @contextmanager
     def suspend(self):

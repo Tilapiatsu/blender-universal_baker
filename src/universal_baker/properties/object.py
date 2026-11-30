@@ -29,7 +29,7 @@ class UBK_SourceObject(PropertyGroup):
     )
     expanded: BoolProperty(
         name="",
-        default=True,
+        default=False,
     )
 
     object: PointerProperty(name="Source Object", type=bpy.types.Object)
@@ -45,11 +45,11 @@ class UBK_TargetObject(PropertyGroup):
     )
     expanded_bake_group: BoolProperty(
         name="",
-        default=True,
+        default=False,
     )
     expanded_target: BoolProperty(
         name="",
-        default=True,
+        default=False,
     )
 
     object: PointerProperty(

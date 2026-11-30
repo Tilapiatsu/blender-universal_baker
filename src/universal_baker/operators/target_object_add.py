@@ -9,7 +9,7 @@ class UBK_OT_TargetObjectAdd(UBK_OT_Base):
 
     bl_idname = "ubk.add_target_object"
     bl_label = "Add Selected Target Objects"
-    bl_description = "Add selected Target objects to the Universal Baker project"
+    bl_description = "Add selected Target objects to the active bake group"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod

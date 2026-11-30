@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import bpy
 
-from ..constant import ICON_BAKE, ICON_TARGET_OBJECT
+from ..constant import ICON_BAKE, ICON_BAKER, ICON_TARGET_OBJECT
 from .list import draw_indent, draw_target_objects
 
 
@@ -57,17 +57,24 @@ class UBK_UL_BakeGroupList(bpy.types.UIList):
         stats.enabled = False
 
         stats.label(text=f"{enabled_targets}/{total_targets}", icon=ICON_TARGET_OBJECT)
-        stats.label(text=f"{enabled_bakers}/{total_bakers}", icon="RENDERLAYERS")
+        stats.label(text=f"{enabled_bakers}/{total_bakers}", icon=ICON_BAKER)
 
         row = row.row(align=True)
         row.alignment = "RIGHT"
         row.prop(
             item,
-            "detect_udim",
-            text="UDIM",
-            icon="VIEW_ORTHO" if item.detect_udim else "MESH_PLANE",
-            toggle=True,
+            "bake_target",
+            text="",
+            icon="IMAGE_DATA" if item.bake_target == "IMAGE_TEXTURES" else "GROUP_VCOL",
         )
+        # if item.bake_target == "IMAGE_TEXTURES":
+        #     row.prop(
+        #         item,
+        #         "detect_udim",
+        #         text="UDIM",
+        #         icon="VIEW_ORTHO" if item.detect_udim else "MESH_PLANE",
+        #         toggle=True,
+        #     )
         row = row.row(align=True)
 
         op = row.operator(

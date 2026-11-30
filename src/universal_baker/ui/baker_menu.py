@@ -7,7 +7,7 @@ from ..core.registry_baker import registry_baker
 
 class UBK_MT_BakerAddMenu(bpy.types.Menu):
     bl_idname = "UBK_MT_BakerAddMenu"
-    bl_label = "Add Baker"
+    bl_label = "+ Add Baker"
 
     def draw(self, context):
         layout = self.layout

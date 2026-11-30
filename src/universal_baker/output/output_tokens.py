@@ -62,3 +62,31 @@ def register():
 
 def unregister():
     pass
+
+
+def resolve_color_attribute_name(
+    bake_group,
+    baker: UBK_Baker,
+    scene: bpy.types.Scene,
+) -> str:
+    """Resolve the color attribute name for one baker in a bake group.
+
+    The template is group-configured, but its variables are baker-specific.
+    In particular, ``image_name`` is unique per baker instance and therefore
+    avoids collisions when the same baker type is added more than once.
+    """
+    from ..core.output_resolver import OutputResolver
+
+    variables = get_variables(
+        bake_group_name=bake_group.name,
+        baker=baker,
+        packer=None,
+        image_name=baker.image_name,
+        scene=scene,
+        extension="",
+    )
+
+    return OutputResolver.resolve_filename(
+        bake_group.color_attribute_name_template,
+        variables,
+    )

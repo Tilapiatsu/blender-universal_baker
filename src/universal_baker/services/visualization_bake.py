@@ -52,6 +52,12 @@ def set_display_enabled(value: bool, set_mode=False):
     viz.refreshing = False
 
 
+def _resolve_display_color_attribute_name(bake_group, baker, scene) -> str:
+    from ..output.output_tokens import resolve_color_attribute_name
+
+    return resolve_color_attribute_name(bake_group, baker, scene)
+
+
 def update_visualization(self, context):
     from ..core.controller import BakeController
 
@@ -101,6 +107,12 @@ def update_visualization(self, context):
                     accumulated_uuid=baker.accumulated_uuid,
                     objects=[o.object for o in bake_group.target_objects],
                     producer=producer,
+                    producer_uuid=baker.uuid,
+                    color_attribute_name=(
+                        _resolve_display_color_attribute_name(bake_group, baker, context.scene)
+                        if bake_group.bake_target == "VERTEX_COLORS"
+                        else None
+                    ),
                 )
             case BakeVisualizationMode.PREVIEW_CAGE:
                 if BakeVisualizationService.projection_target() is None:
@@ -155,6 +167,12 @@ def update_visualization(self, context):
             accumulated_uuid=baker.accumulated_uuid,
             objects=[o.object for o in bake_group.target_objects],
             producer=producer,
+            producer_uuid=baker.uuid,
+            color_attribute_name=(
+                _resolve_display_color_attribute_name(bake_group, baker, context.scene)
+                if bake_group.bake_target == "VERTEX_COLORS"
+                else None
+            ),
         )
 
         BakeVisualizationService.enable_display(data)
@@ -176,10 +194,11 @@ class PreviewData:
 @dataclass(slots=True, frozen=True)
 class DisplayData:
     bake_group_uuid: str
-    accumulated_uuid: str
+    accumulated_uuid: str | None
     objects: list[bpy.types.Object]
     producer: BakerBase
     producer_uuid: str | None = None
+    color_attribute_name: str | None = None
     mode: BakeVisualizationMode = BakeVisualizationMode.DISPLAY
     # bake_group_objects: list[bpy.types.Object] = field(default_factory=list)
 
@@ -276,7 +295,44 @@ class BakeVisualizationService:
 
         cls._begin(data)
 
-        ViewportService.set_texture()
+        if data.color_attribute_name is not None:
+            cls._set_color_attribute_display(data)
+            ViewportService.set_vertex_color()
+        else:
+            ViewportService.set_texture()
+
+    @classmethod
+    def _set_color_attribute_display(cls, data: DisplayData) -> None:
+        if cls._runtime is None:
+            return
+
+        missing = []
+        for obj in data.objects:
+            if obj is None or obj.type != "MESH":
+                continue
+
+            attributes = obj.data.color_attributes
+            previous = attributes.active_color
+            cls._runtime.active_color_attributes[obj.name] = (
+                previous.name if previous else None,
+                attributes.active_color_index,
+            )
+
+            attribute = attributes.get(data.color_attribute_name)
+            if attribute is None:
+                missing.append(obj.name)
+                continue
+
+            try:
+                attributes.active_color = attribute
+            except (AttributeError, TypeError, ValueError):
+                attributes.active_color_index = list(attributes).index(attribute)
+
+        if missing:
+            LOG.warning(
+                f"Color attribute '{data.color_attribute_name}' is missing on: " + ", ".join(missing),
+                display_in_ui=True,
+            )
 
     # ---------------------------------------------------------
     # Disable
@@ -296,6 +352,7 @@ class BakeVisualizationService:
             cls._revert_image_colorspace()
 
             MaterialOverrideService.restore(cls._runtime.material_snapshots)
+            cls._restore_active_color_attributes()
             ViewportService.restore(cls._runtime)
             cls._runtime.revert_temp_objects()
 
@@ -312,6 +369,30 @@ class BakeVisualizationService:
                 viz.enabled_preview = False
                 viz.mode = "NONE"
                 viz.refreshing = False
+
+    @classmethod
+    def _restore_active_color_attributes(cls) -> None:
+        if cls._runtime is None:
+            return
+
+        for object_name, (attribute_name, previous_index) in cls._runtime.active_color_attributes.items():
+            obj = bpy.data.objects.get(object_name)
+            if obj is None or obj.type != "MESH":
+                continue
+
+            attributes = obj.data.color_attributes
+            attribute = attributes.get(attribute_name) if attribute_name else None
+            if attribute is not None:
+                try:
+                    attributes.active_color = attribute
+                    continue
+                except (AttributeError, TypeError, ValueError):
+                    attributes.active_color_index = list(attributes).index(attribute)
+                    continue
+
+            if len(attributes) == 0:
+                continue
+            attributes.active_color_index = min(previous_index, len(attributes) - 1)
 
     @classmethod
     def _revert_image_colorspace(cls):
@@ -362,8 +443,12 @@ class BakeVisualizationService:
 
                 cls.disable(set_display_property=False)
 
-                if cls._get_image_handle(data.bake_group_uuid, data.accumulated_uuid) is None:
-                    return False
+                if data.color_attribute_name is None:
+                    if (
+                        data.accumulated_uuid is None
+                        or cls._get_image_handle(data.bake_group_uuid, data.accumulated_uuid) is None
+                    ):
+                        return False
 
                 cls.enable_display(data)
 
@@ -435,6 +520,7 @@ class BakeVisualizationService:
 
                 bake_targets = cls._runtime.bake_targets if cls._runtime.bake_targets is not None else data.bake_targets
                 bake_target_objects = []
+
                 for bt in bake_targets:
                     bake_target_objects += bt.bake_targets
 
@@ -456,10 +542,16 @@ class BakeVisualizationService:
             cls._runtime.refresh_baker_settings()
 
         else:
-            # TODO: Investigate slight contrast difference beetween the preview and display of baked images
-            material = DisplayMaterialService.get_or_create()
+            cls._runtime.set_active_producer(data.producer)
+
             cls._runtime.set_object_visibilities(cls._prepare_objects_display_visibility())
             cls._set_object_visibility()
+
+            if data.color_attribute_name is not None:
+                return
+
+            # Image display retains the existing material override workflow.
+            material = DisplayMaterialService.get_or_create()
             cls._runtime.set_temp_collection(cls._prepare_temp_collection())
             cls._create_temp_collection()
 
@@ -476,7 +568,6 @@ class BakeVisualizationService:
             DisplayMaterialService.set_image(material, image.image, data.producer.image_colorspace)
 
             cls._runtime.set_active_image_handle(handle)
-            cls._runtime.set_active_producer(data.producer)
             cls._runtime.set_material_snapshots(MaterialOverrideService.apply(data.objects, material))
 
     @classmethod

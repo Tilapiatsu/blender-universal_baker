@@ -3,6 +3,7 @@ from __future__ import annotations
 import bpy
 
 from ..constant import ICON_BAKE, ICON_BAKER
+from ..core.controller import BakeController
 from ..core.registry_baker import registry_baker
 from ..runtime.runtime_manager import RuntimeManager
 
@@ -74,9 +75,14 @@ class UBK_UL_BakerList(bpy.types.UIList):
         info.enabled = False
 
         if item.override_settings:
-            resolution = f"{item.settings.output_settings.width}×{item.settings.output_settings.height}"
+            active_bake_group = BakeController.active_bake_group(context)
+            if active_bake_group is not None:
+                if active_bake_group.bake_target == "IMAGE_TEXTURES":
+                    text = f"{item.settings.output_settings.width}×{item.settings.output_settings.height}"
+                else:
+                    text = "Overriden"
 
-            info.label(text=resolution, icon="IMAGE_DATA")
+                info.label(text=text, icon="IMAGE_DATA")
 
         else:
             info.label(text="Global", icon="SETTINGS")

@@ -7,10 +7,10 @@ from ..logger.scopes.task_scope import TaskScope
 from ..logger.scopes.task_status import ScopeState
 from ..logger_bake_middleware.bake_summary import EventCategory
 from ..runtime.bake_targets import BakeTargets
-from ..runtime.context import ExecutionContext
 from ..runtime.context_bake import BakeContext
 from ..runtime.session import ExecutionSession
 from ..runtime.task_bake import BakeTask
+from ..services.destinations.factory import BakeDestinationFactory
 from .execution_target import ExecutionTarget
 from .executor_base import TaskExecutor
 
@@ -41,10 +41,17 @@ class BakeExecutorInternal(TaskExecutor):
                 display_in_ui=True,
             )
 
+            bake_group = task.bake_group
+            if bake_group is None:
+                raise ValueError(f"Bake group not found: {task.bake_group_uuid}")
+
+            destination = BakeDestinationFactory.create(bake_group.bake_target)
+
             ctx = BakeContext(
                 session=session,
                 task=task,
                 baker=registry_baker[task.baker_id],
+                destination=destination,
             )
 
             bake_objects = session.bake_objects.get(task.target_object_uuid)

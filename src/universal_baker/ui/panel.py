@@ -193,7 +193,7 @@ def draw_baker_settings(self, layout, context):
 # -------------------------------------------------------------------------
 
 
-def draw_baking_settings(layout, settings_bake):
+def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
@@ -202,10 +202,10 @@ def draw_baking_settings(layout, settings_bake):
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
     else:
         layout.prop(settings_bake, "device")
-        layout.prop(settings_bake, "margin")
-        layout.prop(settings_bake, "margin_type")
-        layout.prop(settings_bake, "target")
-        layout.prop(settings_bake, "use_clear")
+        if draw_all or active_bake_group is not None and active_bake_group.bake_target == "IMAGE_TEXTURES":
+            layout.prop(settings_bake, "margin")
+            layout.prop(settings_bake, "margin_type")
+            layout.prop(settings_bake, "use_clear")
 
 
 # -------------------------------------------------------------------------
@@ -213,7 +213,7 @@ def draw_baking_settings(layout, settings_bake):
 # -------------------------------------------------------------------------
 
 
-def draw_sampling_settings(layout, settings_bake):
+def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
@@ -233,6 +233,29 @@ def draw_sampling_settings(layout, settings_bake):
         # if settings_bake.denoise:
         #     layout.prop(settings_bake, "denoise_use_gpu")
         #
+
+
+def draw_bake_group_settings(layout, active_bake_group):
+    box = layout.box()
+    box.use_property_split = True
+    box.use_property_decorate = False
+
+    box.prop(active_bake_group, "bake_target")
+
+    if active_bake_group.bake_target == "IMAGE_TEXTURES":
+        box.separator()
+        box.prop(active_bake_group, "detect_udim", toggle=1)
+    else:
+        box.separator()
+        box.label(text="Color Attribute", icon="GROUP_VCOL")
+        box.prop(active_bake_group, "color_attribute_name_template")
+        box.prop(active_bake_group, "color_attribute_type")
+        box.prop(active_bake_group, "color_attribute_domain")
+        box.separator()
+        box.prop(active_bake_group, "create_color_attribute")
+        row = box.row()
+        row.enabled = active_bake_group.create_color_attribute
+        row.prop(active_bake_group, "replace_incompatible_color_attribute")
 
 
 # -------------------------------------------------------------------------
@@ -265,13 +288,20 @@ class UBK_PT_UniversalBakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
             "UBK_UL_BakeGroupList", "", project, "bake_groups", project, "active_bake_group_index", rows=2
         )
         row = box.row(align=True)
-        row.operator("ubk.add_bake_group", text="Add group", icon="ADD")
+        row.operator("ubk.add_bake_group", text="+ Add group", icon=ICON_BAKE_GROUP)
         row.operator("ubk.remove_bake_group", text="", icon="REMOVE")
 
         active_bake_group = BakeController.active_bake_group(context)
 
         if active_bake_group is None:
             return
+
+        layout.separator()
+        header, bake_group_settings = layout.panel("UBK_PT_bake_group_panel", default_closed=True)
+        header.label(text=f"{active_bake_group.name} Group Settings", icon="OUTLINER")
+
+        if bake_group_settings:
+            draw_bake_group_settings(bake_group_settings, active_bake_group)
 
         layout.separator()
         row = layout.row(align=True)
@@ -353,7 +383,7 @@ class UBK_PT_TargetObjectPanel(UBK_PT_MainPanel, bpy.types.Panel):
             rows=2,
         )
         row = box.row(align=True)
-        row.operator("ubk.add_target_object", text="Add Selected", icon="ADD")
+        row.operator("ubk.add_target_object", text="+ Add Selected Targets", icon=ICON_TARGET_OBJECT)
         row.operator("ubk.remove_target_object", text="", icon="REMOVE")
 
 
@@ -395,7 +425,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
         )
 
         row = box.row(align=True)
-        row.menu("UBK_MT_BakerAddMenu", icon="ADD")
+        row.menu("UBK_MT_BakerAddMenu", icon=ICON_BAKER)
         row.operator("ubk.remove_baker", text="", icon="REMOVE")
 
         if len(active_bake_group.bakers) > 0:
@@ -430,7 +460,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
                 toggle=1,
                 icon=ICON_DISPLAY_ENABLE if project.visualization.enabled_display else ICON_DISPLAY,
             )
-            if not baker.has_image:
+            if active_bake_group.bake_target == "IMAGE_TEXTURES" and not baker.has_image:
                 column.enabled = False
 
             column = box.column(align=True)

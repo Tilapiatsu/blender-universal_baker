@@ -91,6 +91,18 @@ class ViewportService:
                 shading.show_cavity = False
 
     @staticmethod
+    def set_vertex_color():
+        for window in bpy.context.window_manager.windows:
+            for area in window.screen.areas:
+                if area.type != "VIEW_3D":
+                    continue
+
+                shading = area.spaces.active.shading
+                shading.type = "SOLID"
+                shading.color_type = "VERTEX"
+                shading.light = "FLAT"
+
+    @staticmethod
     def restore(state: BakeVisualizationRuntime):
         for scene_name, scene_state in state.scenes.items():
             scene = bpy.data.scenes.get(scene_name)

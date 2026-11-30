@@ -216,7 +216,7 @@ class RendererService:
         bake = scene.render.bake
         bake.margin = settings_bake.margin
         bake.margin_type = settings_bake.margin_type
-        bake.target = settings_bake.target
+        bake.target = ctx.destination.blender_target
 
         bake.use_selected_to_active = ctx.task.selected_to_active
         bake.use_cage = ctx.task.use_cage
@@ -311,9 +311,34 @@ class RendererService:
         if ctx.session.context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
 
-        uv = ctx.target.data.uv_layers[ctx.task.uv_layer]
+        # Image baking needs an active UV map. Color-attribute baking does
+        # not, and its destination is responsible for selecting the active
+        # mesh color attribute before the renderer is invoked.
+        if ctx.task.uv_layer is not None:
+            uv = ctx.target.data.uv_layers.get(ctx.task.uv_layer)
+            if uv is None:
+                raise RuntimeError(
+                    f"UV map '{ctx.task.uv_layer}' does not exist on '{ctx.target.name}'"
+                )
+            ctx.target.data.uv_layers.active = uv
+        elif ctx.destination.blender_target == "IMAGE_TEXTURES":
+            raise RuntimeError("Image baking requires a valid UV map")
 
-        ctx.target.data.uv_layers.active = uv
+        if ctx.destination.blender_target == "VERTEX_COLORS":
+            attribute = ctx.color_attribute
+            if attribute is None:
+                raise RuntimeError("Color attribute destination was not prepared")
+            active = ctx.target.data.color_attributes.get(attribute.name)
+            if active is None:
+                raise RuntimeError(
+                    f"Color attribute '{attribute.name}' disappeared before baking"
+                )
+            try:
+                ctx.target.data.color_attributes.active_color = active
+            except (AttributeError, TypeError, ValueError):
+                ctx.target.data.color_attributes.active_color_index = list(
+                    ctx.target.data.color_attributes
+                ).index(active)
 
     @classmethod
     def bake(cls, ctx: BakeContext):

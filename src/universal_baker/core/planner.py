@@ -9,6 +9,7 @@ from ..core.registry_accumulator import registry_accumulator
 from ..core.registry_baker import registry_baker
 from ..core.registry_masker import registry_masker
 from ..core.registry_packer import registry_packer
+from ..enum.bake_target import BakeTarget
 from ..enum.channels import Channel
 from ..enum.image_layout import ImageLayout
 from ..factories.settings_bake import BakeSettingsResolver
@@ -101,68 +102,79 @@ class ExecutionPlanner:
             # that could affect the result ). The collection need to be plugged as a baker parameter, and will be
             # loaded on top of everything else in the scene
 
-            # Store UDIM Uv Informations
+            # Image baking needs UV layouts, UDIM detection and (when multiple
+            # targets share an image) UV ownership. Color-attribute baking is
+            # object-local and deliberately bypasses this entire branch.
+            is_image_target = group.bake_target == BakeTarget.IMAGE_TEXTURES.value
+
+            job.scene_prepare.bake_to_image = is_image_target
+
             object_tiles = {}
             group_tiles = ()
             ownership_task = None
 
-            # NOTE: Define UV Layout and Evaluated Meshes
-            for index, obj in enumerate(bake_targets):
-                udim_tiles = ()
-                udim_tiles = UVService.detect_udim_tiles(obj.object, obj.uv_layer)
-                if not len(udim_tiles):
-                    return job
-
-                LOG.info(f"{len(udim_tiles)} udim tile(s) detected for {obj.object.name}:")
-                LOG.info(f"{udim_tiles}")
-                for u in udim_tiles:
-                    LOG.info(str(UVService.tile_number(u[0], u[1])))
-
-                # using set to prevent duplication
-                group_tiles = tuple(set(group_tiles).union(set(udim_tiles)))
-
-                object_tiles[obj.object.name] = udim_tiles
-
+            # Scene preparation is required for both destinations. Do this
+            # independently from UV discovery so color-attribute baking also
+            # gets evaluated targets, cages and source visibility setup.
+            for obj in bake_targets:
                 job.scene_prepare.add_target_object(obj)
 
-            uv_layout = UVLayout(
-                image_layout=ImageLayout.UDIM if group.detect_udim else ImageLayout.SINGLE,
-                udim_tiles=group_tiles,
-            )
+            if is_image_target:
+                # Store UDIM UV information.
+                for obj in bake_targets:
+                    udim_tiles = UVService.detect_udim_tiles(obj.object, obj.uv_layer)
+                    if not udim_tiles:
+                        LOG.critical(
+                            f"{obj.object.name} has no valid UV layout for image baking.",
+                            display_in_ui=True,
+                        )
+                        return job
 
-            if has_multiple_targets:
-                ownership_datas = OwnershipDatas()
-                for index, obj in enumerate(active_targets):
-                    ownership_datas.add(name=obj.object.name, uuid=obj.uuid, uv_layer=obj.uv_layer)
+                    LOG.info(f"{len(udim_tiles)} UDIM tile(s) detected for {obj.object.name}:")
+                    LOG.info(f"{udim_tiles}")
+                    for u in udim_tiles:
+                        LOG.info(str(UVService.tile_number(u[0], u[1])))
 
-                output_context = UvOwnershipOutputContextResolver.resolve(
-                    group=group, scene=bpy.context.scene, global_settings=project.settings_bake
+                    group_tiles = tuple(set(group_tiles).union(set(udim_tiles)))
+                    object_tiles[obj.object.name] = udim_tiles
+
+                uv_layout = UVLayout(
+                    image_layout=ImageLayout.UDIM if group.detect_udim else ImageLayout.SINGLE,
+                    udim_tiles=group_tiles,
                 )
 
-                # Create UvOwnershipTask
-                ownership_mask = UvOwnershipMask(
-                    labels=LabelSet(),
-                    resolution=(
-                        output_context.output_settings.path.width,
-                        output_context.output_settings.path.height,
-                    ),
-                )
+                if has_multiple_targets:
+                    ownership_datas = OwnershipDatas()
+                    for obj in active_targets:
+                        ownership_datas.add(name=obj.object.name, uuid=obj.uuid, uv_layer=obj.uv_layer)
 
-                ownership_task = UvOwnershipTask(
-                    uuid=str(uuid4()),
-                    name="UVOwnership",
-                    scope=LOG.scope("UV Ownership", ui_channel="uv_ownership", parent=job.scope),
-                    enabled=True,
-                    output_context=output_context,
-                    color_management_info=color_management_info.ColorManagementInfo(),
-                    bake_group_uuid=group.uuid,
-                    uv_layout=uv_layout,
-                    result=TileSet(),
-                    ownership_datas=ownership_datas,
-                    ownership_mask=ownership_mask,
-                )
+                    output_context = UvOwnershipOutputContextResolver.resolve(
+                        group=group, scene=bpy.context.scene, global_settings=project.settings_bake
+                    )
 
-                job.add_task(ownership_task)
+                    ownership_mask = UvOwnershipMask(
+                        labels=LabelSet(),
+                        resolution=(
+                            output_context.output_settings.path.width,
+                            output_context.output_settings.path.height,
+                        ),
+                    )
+
+                    ownership_task = UvOwnershipTask(
+                        uuid=str(uuid4()),
+                        name="UVOwnership",
+                        scope=LOG.scope("UV Ownership", ui_channel="uv_ownership", parent=job.scope),
+                        enabled=True,
+                        output_context=output_context,
+                        color_management_info=color_management_info.ColorManagementInfo(),
+                        bake_group_uuid=group.uuid,
+                        uv_layout=uv_layout,
+                        result=TileSet(),
+                        ownership_datas=ownership_datas,
+                        ownership_mask=ownership_mask,
+                    )
+
+                    job.add_task(ownership_task)
 
             for bk_idx, baker in enumerate(group.bakers):
                 if not register_bakers:
@@ -190,19 +202,21 @@ class ExecutionPlanner:
                 )
 
                 for trt_idx, obj in enumerate(bake_targets):
-                    if obj.object.name not in object_tiles:
-                        LOG.critical(f"{obj.object.name} have invalid UV.", display_in_ui=True)
-                        # TODO: need to properly deal with the case of one object doesn't have UV -> Should skip the
-                        # obj, not the entire tasks
-                        # TODO: Need to deeper test non UDIM cases
-                        continue
+                    if is_image_target:
+                        if obj.object.name not in object_tiles:
+                            LOG.critical(f"{obj.object.name} has invalid UVs.", display_in_ui=True)
+                            continue
+
+                        uv_layout = UVLayout(
+                            image_layout=ImageLayout.UDIM if group.detect_udim else ImageLayout.SINGLE,
+                            udim_tiles=object_tiles[obj.object.name],
+                        )
+                    else:
+                        # BakeTask supports a missing UV layout for destinations
+                        # that write directly to mesh data.
+                        uv_layout = None
 
                     obj.ensure_cage_object()
-
-                    uv_layout = UVLayout(
-                        image_layout=ImageLayout.UDIM if group.detect_udim else ImageLayout.SINGLE,
-                        udim_tiles=object_tiles[obj.object.name],
-                    )
 
                     settings_cage = CageSettingsResolver.resolve(obj.settings_cage)
                     baker_producer = registry_baker[baker.baker]
@@ -224,7 +238,7 @@ class ExecutionPlanner:
                         settings=settings,
                         image_name=baker.image_name,
                         has_multiple_targets=has_multiple_targets,
-                        uv_layer=obj.uv_layer,
+                        uv_layer=obj.uv_layer if is_image_target else None,
                         uv_layout=uv_layout,
                         result=TileSet(),
                         settings_cage=settings_cage,
@@ -232,7 +246,7 @@ class ExecutionPlanner:
 
                     job.add_task(task)
 
-                    if len(bake_targets) > 1:
+                    if is_image_target and len(bake_targets) > 1:
                         assert ownership_task is not None
                         masker_producer = registry_masker["APPLY_MASK"]
 
@@ -255,7 +269,7 @@ class ExecutionPlanner:
 
                         job.add_task(task)
 
-                if not has_multiple_targets:
+                if not is_image_target or not has_multiple_targets:
                     continue
 
                 uv_layout = UVLayout(
@@ -285,7 +299,17 @@ class ExecutionPlanner:
                 )
                 job.add_task(task)
 
+            # Packing is currently an image-only operation. A color-attribute
+            # bake group has no image outputs for packers to consume.
             if not register_packers:
+                continue
+
+            if not is_image_target:
+                if group.packers:
+                    LOG.warning(
+                        f"Skipping packers in '{group.name}': packing is currently available only for image destinations.",
+                        display_in_ui=True,
+                    )
                 continue
 
             uv_layout = UVLayout(
