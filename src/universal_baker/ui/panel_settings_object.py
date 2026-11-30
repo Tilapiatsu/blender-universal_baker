@@ -41,11 +41,14 @@ class UBK_UL_TargetObjectSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
         layout = self.layout
         box = layout.box()
 
+        active_bake_group = BakeController.active_bake_group(context)
+
         active_object = BakeController.active_target_object(context)
-        if active_object is None:
+        if active_object is None or active_bake_group is None:
             return
 
-        box.prop(active_object, "uv_layer")
+        if active_bake_group.bake_target == "IMAGE_TEXTURES":
+            box.prop(active_object, "uv_layer")
 
         box.label(text="Source Objects :")
         box.template_list(

@@ -193,7 +193,7 @@ def draw_baker_settings(self, layout, context):
 # -------------------------------------------------------------------------
 
 
-def draw_baking_settings(layout, settings_bake):
+def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
@@ -202,9 +202,10 @@ def draw_baking_settings(layout, settings_bake):
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
     else:
         layout.prop(settings_bake, "device")
-        layout.prop(settings_bake, "margin")
-        layout.prop(settings_bake, "margin_type")
-        layout.prop(settings_bake, "use_clear")
+        if draw_all or active_bake_group is not None and active_bake_group.bake_target == "IMAGE_TEXTURES":
+            layout.prop(settings_bake, "margin")
+            layout.prop(settings_bake, "margin_type")
+            layout.prop(settings_bake, "use_clear")
 
 
 # -------------------------------------------------------------------------
@@ -212,7 +213,7 @@ def draw_baking_settings(layout, settings_bake):
 # -------------------------------------------------------------------------
 
 
-def draw_sampling_settings(layout, settings_bake):
+def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
@@ -459,7 +460,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
                 toggle=1,
                 icon=ICON_DISPLAY_ENABLE if project.visualization.enabled_display else ICON_DISPLAY,
             )
-            if not baker.has_image:
+            if active_bake_group.bake_target == "IMAGE_TEXTURES" and not baker.has_image:
                 column.enabled = False
 
             column = box.column(align=True)

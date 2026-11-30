@@ -324,6 +324,22 @@ class RendererService:
         elif ctx.destination.blender_target == "IMAGE_TEXTURES":
             raise RuntimeError("Image baking requires a valid UV map")
 
+        if ctx.destination.blender_target == "VERTEX_COLORS":
+            attribute = ctx.color_attribute
+            if attribute is None:
+                raise RuntimeError("Color attribute destination was not prepared")
+            active = ctx.target.data.color_attributes.get(attribute.name)
+            if active is None:
+                raise RuntimeError(
+                    f"Color attribute '{attribute.name}' disappeared before baking"
+                )
+            try:
+                ctx.target.data.color_attributes.active_color = active
+            except (AttributeError, TypeError, ValueError):
+                ctx.target.data.color_attributes.active_color_index = list(
+                    ctx.target.data.color_attributes
+                ).index(active)
+
     @classmethod
     def bake(cls, ctx: BakeContext):
         use_skew_correction = ctx.task.settings_cage.is_skew_correction_enabled

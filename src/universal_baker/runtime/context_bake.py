@@ -7,8 +7,8 @@ import bpy
 
 if TYPE_CHECKING:
     from ..bakers.base import BakerBase
-    from ..services.destinations.base import BakeDestination
     from .image_handle import ImageHandle
+    from ..services.destinations.base import BakeDestination
     from .settings_output import OutputSettings
     from .task_bake import BakeTask
 
@@ -30,6 +30,7 @@ class BakeContext(ExecutionContext):
     destination: BakeDestination
 
     image: ImageResource = field(default_factory=ImageResource)
+    color_attribute: bpy.types.Attribute | None = None
     output: ImageHandle | None = None
 
     target_materials: dict[str, MaterialResources] = field(default_factory=dict)

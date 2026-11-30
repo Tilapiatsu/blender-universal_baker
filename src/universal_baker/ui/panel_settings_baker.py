@@ -30,6 +30,8 @@ def draw_map_settings(self, context, draw: Callable):
     if active_baker is None:
         return
 
+    active_bake_group = BakeController.active_bake_group(context)
+
     layout = self.layout
 
     if active_baker.override_settings:
@@ -38,7 +40,7 @@ def draw_map_settings(self, context, draw: Callable):
         settings_bake = project.settings_bake
         layout.enabled = False
 
-    draw(layout, settings_bake)
+    draw(layout, settings_bake, active_bake_group)
 
 
 # -------------------------------------------------------------------------
@@ -121,6 +123,15 @@ class UBK_PT_BakerSettingsOutputPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_parent_id = "UBK_PT_settings_baker_panel"
     bl_label = "Output"
     bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        active_bake_group = BakeController.active_bake_group(context)
+
+        if active_bake_group is None:
+            return False
+
+        return active_bake_group.bake_target == "IMAGE_TEXTURES"
 
     def draw(self, context):
         draw_map_settings(self, context, draw_output_settings)

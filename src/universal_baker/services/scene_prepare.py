@@ -13,6 +13,7 @@ from .visibility_override import VisibilityOverride
 
 
 class ScenePrepare:
+    bake_to_image: bool = True
     target_objects: list[UBK_TargetObject]
     bake_objects: dict[str, BakeObjects]
     evaluate_targets: dict[str, EvaluateObject]
@@ -71,7 +72,9 @@ class ScenePrepare:
                 vo.set_visibility()
                 self.visibility_override.append(vo)
 
-            target = self._evaluate_target(target, obj.uuid)
+            if self.bake_to_image:
+                target = self._evaluate_target(target, obj.uuid)
+
             cage = self._evaluate_cage(cage, obj.uuid)
 
             bake_object = BakeObjects(

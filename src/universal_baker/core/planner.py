@@ -107,6 +107,8 @@ class ExecutionPlanner:
             # object-local and deliberately bypasses this entire branch.
             is_image_target = group.bake_target == BakeTarget.IMAGE_TEXTURES.value
 
+            job.scene_prepare.bake_to_image = is_image_target
+
             object_tiles = {}
             group_tiles = ()
             ownership_task = None

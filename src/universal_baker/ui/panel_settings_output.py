@@ -26,7 +26,7 @@ def draw_global_output_settings(self, context, draw: Callable):
 
     settings_bake = project.settings_bake
 
-    draw(layout, settings_bake)
+    draw(layout, settings_bake, draw_all=True)
 
 
 # -------------------------------------------------------------------------
@@ -34,7 +34,7 @@ def draw_global_output_settings(self, context, draw: Callable):
 # -------------------------------------------------------------------------
 
 
-def draw_output_settings(layout, settings):
+def draw_output_settings(layout, settings, active_bake_group=None, draw_all=False):
     layout.use_property_split = True
     layout.use_property_decorate = False
     internal_data = BakeController.get_output_node(settings.internal_name)
@@ -62,7 +62,7 @@ def draw_output_settings(layout, settings):
 
         layout.separator()
         layout.label(text="Export")
-        layout.prop(settings.output_settings, "export_file", toggle=1)
+        # layout.prop(settings.output_settings, "export_file", toggle=1)
         col = layout.column(align=True)
         if not settings.output_settings.export_file:
             col.enabled = False
