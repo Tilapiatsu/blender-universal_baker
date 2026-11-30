@@ -175,13 +175,16 @@ class BakeVisualizationRuntime:
                     )
                 else:
                     temp = temp_obj.get(o.target)
-                    self._bake_targets.append(
-                        BakeTargets(
-                            uuid=o.uuid,
-                            target=temp,
-                            sources=[],
+                    if temp is not None:
+                        self._bake_targets.append(
+                            BakeTargets(
+                                uuid=o.uuid,
+                                target=temp,
+                                sources=[],
+                            )
                         )
-                    )
+                    else:
+                        self._bake_targets.append(BakeTargets(uuid=o.uuid, target=o.target, sources=[]))
 
         return self._bake_targets
 

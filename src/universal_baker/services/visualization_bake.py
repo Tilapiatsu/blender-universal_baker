@@ -520,10 +520,9 @@ class BakeVisualizationService:
 
                 bake_targets = cls._runtime.bake_targets if cls._runtime.bake_targets is not None else data.bake_targets
                 bake_target_objects = []
+
                 for bt in bake_targets:
                     bake_target_objects += bt.bake_targets
-
-                # ISSUE: bake_target_objects is empty when target have no sources
 
                 if PreviewData.projection_target is None and data.mode == BakeVisualizationMode.PREVIEW_CAGE:
                     raise RuntimeError("Cage Projection Target is None")
