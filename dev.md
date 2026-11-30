@@ -70,7 +70,7 @@ inputing 10% of the resulution for exemple
 - [ ] Metalness
 - [ ] Glossiness
 - [X] Vector Displacement
-- [ ] Vertex Color Channel
+- [X] Color Attribute
 - [ ] Wireframe ?
 - [X] UV
 - [ ] Custom Shader ? -> Is it different than albedo

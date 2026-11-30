@@ -1,5 +1,6 @@
 from . import (
     ambient_occlusion,
+    color_attribute,
     curvature,
     displacement,
     id,
@@ -11,6 +12,7 @@ from . import (
 
 modules = (
     ambient_occlusion,
+    color_attribute,
     curvature,
     normal_world_space,
     position,
