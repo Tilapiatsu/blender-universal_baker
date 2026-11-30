@@ -9,7 +9,7 @@ class UBK_OT_SourceObjectRemove(UBK_OT_Base):
 
     bl_idname = "ubk.remove_source_object"
     bl_label = "Remove Source Object"
-    bl_description = "Remove the active source object from the Universal Baker project"
+    bl_description = "Remove the active source object from the active target object"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod

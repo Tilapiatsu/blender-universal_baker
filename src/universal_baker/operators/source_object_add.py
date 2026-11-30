@@ -9,7 +9,7 @@ class UBK_OT_SourceObjectAdd(UBK_OT_Base):
 
     bl_idname = "ubk.add_source_object"
     bl_label = "Add Selected Source Objects"
-    bl_description = "Add selected Target Objects to the Universal Baker project"
+    bl_description = "Add selected Source Objects to the active target object"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod

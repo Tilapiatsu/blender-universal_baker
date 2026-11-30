@@ -38,14 +38,6 @@ class UBK_BakeSettings(UBK_Settings):
         default="ADJACENT_FACES",
     )
 
-    target: bpy.props.EnumProperty(
-        name="Target",
-        items=[
-            ("IMAGE_TEXTURES", "Image Textures", ""),
-            ("VERTEX_COLORS", "Active Color Attribute", ""),
-        ],
-    )
-
     use_clear: bpy.props.BoolProperty(
         name="Clear Image",
         default=True,

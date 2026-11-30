@@ -204,7 +204,6 @@ def draw_baking_settings(layout, settings_bake):
         layout.prop(settings_bake, "device")
         layout.prop(settings_bake, "margin")
         layout.prop(settings_bake, "margin_type")
-        layout.prop(settings_bake, "target")
         layout.prop(settings_bake, "use_clear")
 
 
@@ -233,6 +232,29 @@ def draw_sampling_settings(layout, settings_bake):
         # if settings_bake.denoise:
         #     layout.prop(settings_bake, "denoise_use_gpu")
         #
+
+
+def draw_bake_group_settings(layout, active_bake_group):
+    box = layout.box()
+    box.use_property_split = True
+    box.use_property_decorate = False
+
+    box.prop(active_bake_group, "bake_target")
+
+    if active_bake_group.bake_target == "IMAGE_TEXTURES":
+        box.separator()
+        box.prop(active_bake_group, "detect_udim", toggle=1)
+    else:
+        box.separator()
+        box.label(text="Color Attribute", icon="GROUP_VCOL")
+        box.prop(active_bake_group, "color_attribute_name_template")
+        box.prop(active_bake_group, "color_attribute_type")
+        box.prop(active_bake_group, "color_attribute_domain")
+        box.separator()
+        box.prop(active_bake_group, "create_color_attribute")
+        row = box.row()
+        row.enabled = active_bake_group.create_color_attribute
+        row.prop(active_bake_group, "replace_incompatible_color_attribute")
 
 
 # -------------------------------------------------------------------------
@@ -265,13 +287,20 @@ class UBK_PT_UniversalBakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
             "UBK_UL_BakeGroupList", "", project, "bake_groups", project, "active_bake_group_index", rows=2
         )
         row = box.row(align=True)
-        row.operator("ubk.add_bake_group", text="Add group", icon="ADD")
+        row.operator("ubk.add_bake_group", text="+ Add group", icon=ICON_BAKE_GROUP)
         row.operator("ubk.remove_bake_group", text="", icon="REMOVE")
 
         active_bake_group = BakeController.active_bake_group(context)
 
         if active_bake_group is None:
             return
+
+        layout.separator()
+        header, bake_group_settings = layout.panel("UBK_PT_bake_group_panel", default_closed=True)
+        header.label(text=f"{active_bake_group.name} Group Settings", icon="OUTLINER")
+
+        if bake_group_settings:
+            draw_bake_group_settings(bake_group_settings, active_bake_group)
 
         layout.separator()
         row = layout.row(align=True)
@@ -353,7 +382,7 @@ class UBK_PT_TargetObjectPanel(UBK_PT_MainPanel, bpy.types.Panel):
             rows=2,
         )
         row = box.row(align=True)
-        row.operator("ubk.add_target_object", text="Add Selected", icon="ADD")
+        row.operator("ubk.add_target_object", text="+ Add Selected Targets", icon=ICON_TARGET_OBJECT)
         row.operator("ubk.remove_target_object", text="", icon="REMOVE")
 
 

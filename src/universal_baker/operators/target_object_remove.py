@@ -9,7 +9,7 @@ class UBK_OT_TargetObjectRemove(UBK_OT_Base):
 
     bl_idname = "ubk.remove_target_object"
     bl_label = "Remove Bake Object"
-    bl_description = "Remove the active object from the Universal Baker project"
+    bl_description = "Remove the active object from the active bake group"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod

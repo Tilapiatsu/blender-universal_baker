@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import bpy
 
-from ..constant import ICON_CAGE_OBJECT, ICON_INFO, ICON_TARGET_OBJECT
+from ..constant import ICON_CAGE_OBJECT, ICON_INFO, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
 from ..core.controller import BakeController
 from .panel import UBK_PT_MainPanel, object_needed, source_needed
 
@@ -58,7 +58,7 @@ class UBK_UL_TargetObjectSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
             rows=2,
         )
         row = box.row(align=True)
-        row.operator("ubk.add_source_object", text="Add Selected", icon="ADD")
+        row.operator("ubk.add_source_object", text="+ Add Selected Sources", icon=ICON_SOURCE_OBJECT)
         row.operator("ubk.remove_source_object", text="", icon="REMOVE")
 
         row.separator()

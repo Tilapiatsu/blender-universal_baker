@@ -3,7 +3,7 @@ from __future__ import annotations
 import bpy
 
 from ..core.controller import BakeController
-from .panel import UBK_PT_MainPanel, bake_group_needed
+from .panel import UBK_PT_MainPanel, bake_group_needed, draw_bake_group_settings
 
 # -------------------------------------------------------------------------
 # Main Settings Panel
@@ -13,7 +13,7 @@ from .panel import UBK_PT_MainPanel, bake_group_needed
 class UBK_UL_BakeGroupSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_idname = "UBK_PT_bake_group_panel"
     bl_label = ""
-    bl_parent_id = "UBK_PT_BakeGroupPanel"
+    # bl_parent_id = "UBK_PT_UniversalBakerPanel"
     bl_options = {"DEFAULT_CLOSED"}
 
     @bake_group_needed
@@ -26,15 +26,13 @@ class UBK_UL_BakeGroupSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
     @bake_group_needed
     def draw(self, context):
         layout = self.layout
-        box = layout.box()
 
         active_bake_group = BakeController.active_bake_group(context)
 
-        box.prop(active_bake_group, "detect_udim", toggle=1)
+        draw_bake_group_settings(layout, active_bake_group)
 
 
 classes = (UBK_UL_BakeGroupSettingsPanel,)
-classes = ()
 
 
 def register():

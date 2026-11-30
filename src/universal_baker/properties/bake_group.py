@@ -7,10 +7,16 @@ from bpy.props import (
     IntProperty,
     PointerProperty,
     StringProperty,
+    EnumProperty,
 )
 from bpy.types import PropertyGroup
 
 from ..constant import NAME_DICT_BAKE_GROUP
+from ..enum.bake_target import (
+    BAKE_TARGET_ITEMS,
+    COLOR_ATTRIBUTE_DOMAIN_ITEMS,
+    COLOR_ATTRIBUTE_TYPE_ITEMS,
+)
 from ..runtime.bake_targets import BakeTargets
 from ..services.visualization_bake import update_visualization
 from ..services.visualization_cage import update_active_target
@@ -62,6 +68,54 @@ class UBK_BakeGroup(PropertyGroup):
         name="Detect UDIM",
         description="Detect UDIM for the entire bake group, and save baked imaged using the established naming convention.",
         default=False,
+    )
+
+    bake_target: EnumProperty(
+        name="Bake Target",
+        description="Where the bakers in this group write their results",
+        items=BAKE_TARGET_ITEMS,
+        default="IMAGE_TEXTURES",
+    )
+
+    # The template belongs to the group, but the resolved name is evaluated
+    # independently for each baker. This prevents different bakers from
+    # overwriting the same color attribute.
+    color_attribute_name_template: StringProperty(
+        name="Attribute Name",
+        description=(
+            "Name template resolved separately for each baker. Supports the "
+            "same output tokens and transforms as image filenames"
+        ),
+        default="{bake_group.safe}_{image_name.safe}",
+    )
+
+    create_color_attribute: BoolProperty(
+        name="Create if Missing",
+        description="Create the color attribute when the resolved name does not exist",
+        default=True,
+    )
+
+    replace_incompatible_color_attribute: BoolProperty(
+        name="Replace Incompatible",
+        description=(
+            "Replace an existing attribute with the resolved name if its type "
+            "or domain does not match the settings below"
+        ),
+        default=True,
+    )
+
+    color_attribute_type: EnumProperty(
+        name="Data Type",
+        description="Storage type used when creating a color attribute",
+        items=COLOR_ATTRIBUTE_TYPE_ITEMS,
+        default="FLOAT_COLOR",
+    )
+
+    color_attribute_domain: EnumProperty(
+        name="Domain",
+        description="Mesh domain used when creating a color attribute",
+        items=COLOR_ATTRIBUTE_DOMAIN_ITEMS,
+        default="CORNER",
     )
 
     target_objects: CollectionProperty(type=UBK_TargetObject)
