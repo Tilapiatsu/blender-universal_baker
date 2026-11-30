@@ -10,7 +10,6 @@ class BakeRenderSettings:
     margin_type: str = "ADJACENT_FACES"
     # supersampling: str = "1"
     # upsampling: str = "1"
-    target: str = "IMAGE_TEXTURES"
     use_clear: bool = True
 
 

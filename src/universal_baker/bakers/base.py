@@ -11,18 +11,14 @@ from ..constant import ICON_BAKER, LOG
 from ..core.property_class_factory import ClassFactory
 from ..core.registry_baker import registry_baker
 from ..enum.image_colorspace import ImageColorSpace
-from ..enum.output_stage import OutputStage
 from ..logger.blender import TaskProgress
 from ..runtime.asset_setup import AssetSetup, BakerExecution
 from ..runtime.bake_objects import BakeObjects
 from ..runtime.bake_targets import BakeTargets
 from ..runtime.color_management_info import ColorManagementInfo
 from ..runtime.runtime_manager import RuntimeManager
-from ..services.artifact_service import ArtifactService
 from ..services.bake_material import BakeMaterialService
 from ..services.data_removal import MaterialRemoval
-from ..services.image_bake import ImageServiceBake
-from ..services.material import MaterialService
 from ..services.renderer import RendererService
 from ..services.temp_object import TempObject
 from ..services.visibility_override import VisibilityOverride
@@ -200,7 +196,8 @@ class BakerBase(ABC):
 
         try:
             visibility_overrides = self.get_visibility_overrides(ctx)
-            self.invalidate_previous_output(ctx)
+            ctx.destination.invalidate_previous_output(ctx)
+            ctx.destination.prepare(ctx)
             self.prepare(ctx)
 
             with ExitStack() as stack:
@@ -211,32 +208,19 @@ class BakerBase(ABC):
 
             yield TaskProgress(1.0, f"Baking {ctx.target.name}")
 
-            self.update_baker(ctx)
-            self.export_file(ctx)
-            self.create_artifact(ctx)
+            ctx.destination.finalize(ctx)
 
         finally:
-            self.cleanup(ctx)
+            try:
+                ctx.destination.cleanup(ctx)
+            finally:
+                self.cleanup(ctx)
 
         return "Baking Complete"
-
-    def invalidate_previous_output(self, ctx: BakeContext):
-        if not ctx.session.output_invalidated:
-            LOG.debug("Invalidate Previous Output ...")
-            ctx.session.runtime.outputs.invalidate(
-                ctx.task.bake_group_uuid,
-                ctx.task.baker_uuid,
-            )
-
-            ctx.session.output_invalidated = True
 
     def prepare(self, ctx: BakeContext) -> None:
         """Prepare Blender before baking."""
         LOG.debug("Preparing Scene ...")
-
-        ctx.image = ImageServiceBake.acquire(ctx.image, ctx.task)
-
-        MaterialService.prepare(ctx)
 
         source_material = bpy.data.materials.new(name="UBK_SOURCE_MATERIAL")
         ctx.temp_materials.append(source_material.name)
@@ -262,7 +246,6 @@ class BakerBase(ABC):
     def cleanup(self, ctx: BakeContext) -> None:
         LOG.debug("Restoring ...")
         """Restore Blender."""
-        ctx.image.reset()
         self.revert_temp_objects(ctx)
 
         # NOTE: Remove TemporaryMaterials
@@ -272,72 +255,6 @@ class BakerBase(ABC):
                 continue
 
             MaterialRemoval.remove_material(mat)
-
-    def update_baker(self, ctx: BakeContext) -> None:
-        LOG.debug("Update Baker ...")
-        from ..core.controller import BakeController
-
-        baker = BakeController.get_baker_from_uuid(ctx.task.baker_uuid)
-
-        if baker is None:
-            return
-
-        if ctx.target.name not in baker.images:
-            image = baker.images.add()
-        else:
-            image = baker.images[ctx.target.name]
-
-        image.name = ctx.target.name
-        image.image = ctx.image.image
-        image.target_object_uuid = ctx.task.target.uuid
-
-        target = BakeController.get_target_object_from_uuid(ctx.task.target.uuid)
-        if target is None:
-            return
-
-        target.image = ctx.image.image
-
-        if not ctx.task.has_multiple_targets:
-            baker.accumulated_image = ctx.image.image
-
-            from ..runtime.runtime_manager import RuntimeManager
-
-            runtime = RuntimeManager.current(bpy.context)
-            runtime.image_preview.update(ctx.image.image, baker.accumulated_uuid)
-
-    def create_artifact(self, ctx: BakeContext) -> None:
-        LOG.debug("Creating Artifact ...")
-
-        artifact = ArtifactService.register(
-            runtime=ctx.session.runtime,
-            project=ctx.project,
-            artifact_type=OutputStage.BAKE,
-            name=ctx.task.output_name,
-            bake_group_uuid=ctx.task.bake_group_uuid,
-            target_object_uuid=ctx.task.target_object_uuid,
-            producer_uuid=ctx.task.baker_uuid,
-            image_layout=ctx.task.uv_layout.image_layout,
-            uv_layout=ctx.task.uv_layout,
-            absolute_path=ctx.task.absolute_filepath,
-            output_settings=ctx.output_settings,
-            color_management_info=ctx.task.color_management_info,
-        )
-
-        if artifact is None:
-            return
-
-        ctx.output = ctx.session.runtime.outputs.get(artifact)
-        if ctx.output is None:
-            LOG.error("Output Artifact not found", display_in_ui=True)
-            return
-
-        ctx.task.result.set_tileset(ctx.output.tileset, clear=True)
-        ctx.output.set_dirty(False)
-
-    def export_file(self, ctx: BakeContext) -> None:
-        """Save Bake to disk."""
-        LOG.info("Saving File to Disk ...")
-        ImageServiceBake.save(ctx.image, ctx.task.color_management_info)
 
     def apply_parameters(self, ctx: BakeContext):
         from ..core.registry_definition import registry_definition

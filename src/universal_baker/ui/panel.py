@@ -424,7 +424,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
         )
 
         row = box.row(align=True)
-        row.menu("UBK_MT_BakerAddMenu", icon="ADD")
+        row.menu("UBK_MT_BakerAddMenu", icon=ICON_BAKER)
         row.operator("ubk.remove_baker", text="", icon="REMOVE")
 
         if len(active_bake_group.bakers) > 0:

@@ -7,6 +7,7 @@ import bpy
 
 if TYPE_CHECKING:
     from ..bakers.base import BakerBase
+    from ..services.destinations.base import BakeDestination
     from .image_handle import ImageHandle
     from .settings_output import OutputSettings
     from .task_bake import BakeTask
@@ -26,6 +27,7 @@ class BakeContext(ExecutionContext):
 
     task: BakeTask
     baker: BakerBase
+    destination: BakeDestination
 
     image: ImageResource = field(default_factory=ImageResource)
     output: ImageHandle | None = None

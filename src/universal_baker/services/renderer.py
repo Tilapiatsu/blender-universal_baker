@@ -216,7 +216,7 @@ class RendererService:
         bake = scene.render.bake
         bake.margin = settings_bake.margin
         bake.margin_type = settings_bake.margin_type
-        bake.target = settings_bake.target
+        bake.target = ctx.destination.blender_target
 
         bake.use_selected_to_active = ctx.task.selected_to_active
         bake.use_cage = ctx.task.use_cage
