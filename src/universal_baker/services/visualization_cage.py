@@ -529,8 +529,8 @@ class CageVisualizationService:
             cls._set_skew_image_active()
             cls._display_skew_image()
             cls._enter_mode(cage, "TEXTURE_PAINT")
-            bpy.context.tool_settings.image_paint.brush.color = Color((1, 1, 1))
-            bpy.context.tool_settings.image_paint.brush.secondary_color = Color((0, 0, 0))
+            bpy.context.tool_settings.image_paint.unified_paint_settings.color = Color((1, 1, 1))
+            bpy.context.tool_settings.image_paint.unified_paint_settings.secondary_color = Color((0, 0, 0))
 
         return True
 

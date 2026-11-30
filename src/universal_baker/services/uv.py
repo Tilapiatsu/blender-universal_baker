@@ -18,10 +18,11 @@ class UVService:
 
         return uv_layer is not None
 
-    def detect_udim_tiles(self, obj, uv_layer_name: str) -> tuple:
+    @classmethod
+    def detect_udim_tiles(cls, obj, uv_layer_name: str) -> tuple:
         tiles = set()
 
-        if not self.is_valid_uv_layer(obj, uv_layer_name):
+        if not cls.is_valid_uv_layer(obj, uv_layer_name):
             LOG.critical(f"Object {obj.name} doesn't have uv named {uv_layer_name}", display_in_ui=True)
             return tuple(tiles)
 
