@@ -311,9 +311,18 @@ class RendererService:
         if ctx.session.context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
 
-        uv = ctx.target.data.uv_layers[ctx.task.uv_layer]
-
-        ctx.target.data.uv_layers.active = uv
+        # Image baking needs an active UV map. Color-attribute baking does
+        # not, and its destination is responsible for selecting the active
+        # mesh color attribute before the renderer is invoked.
+        if ctx.task.uv_layer is not None:
+            uv = ctx.target.data.uv_layers.get(ctx.task.uv_layer)
+            if uv is None:
+                raise RuntimeError(
+                    f"UV map '{ctx.task.uv_layer}' does not exist on '{ctx.target.name}'"
+                )
+            ctx.target.data.uv_layers.active = uv
+        elif ctx.destination.blender_target == "IMAGE_TEXTURES":
+            raise RuntimeError("Image baking requires a valid UV map")
 
     @classmethod
     def bake(cls, ctx: BakeContext):

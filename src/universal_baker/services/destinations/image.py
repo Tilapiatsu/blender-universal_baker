@@ -6,7 +6,6 @@ import bpy
 
 from ...constant import LOG
 from ...enum.output_stage import OutputStage
-
 if TYPE_CHECKING:
     from ...runtime.context_bake import BakeContext
 from ...services.artifact_service import ArtifactService
@@ -32,6 +31,8 @@ class ImageBakeDestination(BakeDestination):
         ctx.session.output_invalidated = True
 
     def prepare(self, ctx: BakeContext) -> None:
+        if ctx.task.uv_layout is None:
+            raise RuntimeError("Image baking requires a UV layout")
         ctx.image = ImageServiceBake.acquire(ctx.image, ctx.task)
         MaterialService.prepare(ctx)
 
@@ -78,6 +79,8 @@ class ImageBakeDestination(BakeDestination):
     @staticmethod
     def _create_artifact(ctx: BakeContext) -> None:
         LOG.debug("Creating Artifact ...")
+        if ctx.task.uv_layout is None:
+            raise RuntimeError("Cannot register an image artifact without a UV layout")
 
         artifact = ArtifactService.register(
             runtime=ctx.session.runtime,

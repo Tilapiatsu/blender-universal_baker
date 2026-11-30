@@ -36,7 +36,7 @@ class BakeTask(OutputTask):
     settings: BakeSettings
     settings_cage: CageSettings
     image_name: str
-    uv_layer: str
+    uv_layer: str | None
     bake_targets: list[BakeTargets]
     id: str = "BAKE"
 
@@ -88,6 +88,9 @@ class BakeTask(OutputTask):
 
     @property
     def absolute_filepath(self) -> Path:
+        if self.uv_layout is None:
+            raise RuntimeError("A color-attribute bake task has no image filepath")
+
         file_output = OutputResolver.resolve(
             self.output_context,
             self.uv_layout.image_layout,

@@ -45,7 +45,7 @@ class OutputTask(Task):
 
     output_context: OutputContext
     color_management_info: ColorManagementInfo
-    uv_layout: UVLayout
+    uv_layout: UVLayout | None
     result: TileSet
 
     @property
@@ -54,6 +54,8 @@ class OutputTask(Task):
 
     @property
     def absolute_filepath(self) -> Path:
+        if self.uv_layout is None:
+            raise RuntimeError(f"Task '{self.name}' has no image output layout")
         file_output = OutputResolver.resolve(self.output_context, self.uv_layout.image_layout)
         return file_output.absolute_path
 
