@@ -1,6 +1,9 @@
-from . import baker_preset, renderer_preset
+from . import baker_preset
 
-modules = (baker_preset, renderer_preset)
+modules = (
+    baker_preset,
+    # renderer_preset,
+)
 
 
 def register():

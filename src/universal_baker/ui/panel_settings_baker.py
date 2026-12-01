@@ -8,6 +8,7 @@ from ..constant import ICON_BAKER
 from ..core.controller import BakeController
 from ..core.registry_definition import registry_definition
 from ..parameters_definition.baker_settings import UBK_BakerSettings
+from ..presets.baker_preset import panel_func as draw_baker_preset
 from ..properties.baker import UBK_Baker
 from ..ui.baker_settings_ui import BakerSettingsUI
 from .panel import (
@@ -85,7 +86,7 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
         if project is not None:
             baker_settings = active_baker.baker_settings
             if baker_settings is not None:
-                self.draw_baker_settings(box, active_baker, baker_settings)
+                self.draw_baker_settings(context, box, active_baker, baker_settings)
 
         box = layout.box()
         box.prop(
@@ -100,7 +101,8 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
         else:
             box.label(text="Inherited from Global Settings")
 
-    def draw_baker_settings(self, layout, baker: UBK_Baker, baker_settings: UBK_BakerSettings):
+    def draw_baker_settings(self, context, layout, baker: UBK_Baker, baker_settings: UBK_BakerSettings):
+        draw_baker_preset(self, context)
         definition = registry_definition.get(baker.baker)
         if definition is None:
             layout.label(text=f"Definition for {baker.baker} not found")
