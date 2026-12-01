@@ -23,7 +23,7 @@ def update_image_name(self, context):
     if not updating:
         updating = True
         NAME_DICT_BAKER.pop(self.uuid, None)
-        self.image_name = BakeController.get_unique_name(self.image_name, self.uuid, NAME_DICT_BAKER)
+        self.name = BakeController.get_unique_name(self.name, self.uuid, NAME_DICT_BAKER)
         updating = False
     else:
         return
@@ -55,7 +55,7 @@ def update_image_name(self, context):
     variables = get_variables(
         bake_group_name=bake_group.name,
         baker=self,
-        image_name=self.image_name,
+        image_name=self.name,
         packer=None,
         scene=bpy.context.scene,
         extension=extension,
@@ -103,7 +103,7 @@ def update_image_name(self, context):
         "ALL",
     )
     if artifact is None:
-        LOG.debug(f"Artifact Not Found for {self.image_name} : Skip Renaming image")
+        LOG.debug(f"Artifact Not Found for {self.name} : Skip Renaming image")
         return
 
     runtime.outputs.invalidate(bake_group.uuid, self.accumulated_producer_uuid)
@@ -150,7 +150,7 @@ class UBK_Baker(PropertyGroup):
         items=baker_items,
     )
 
-    image_name: StringProperty(
+    name: StringProperty(
         name="Image Name",
         default="Bake",
         update=update_image_name,

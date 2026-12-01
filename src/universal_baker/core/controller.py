@@ -187,7 +187,7 @@ class BakeController:
         baker = bake_group.bakers.add()
         baker.baker = baker_id
         baker.uuid = str(uuid4())
-        baker.image_name = cls.get_unique_name(producer.name.title(), baker.uuid, NAME_DICT_BAKER)
+        baker.name = cls.get_unique_name(producer.name.title(), baker.uuid, NAME_DICT_BAKER)
         baker.previewable = producer.previewable
         bake_group.active_baker_index = len(bake_group.bakers) - 1
 

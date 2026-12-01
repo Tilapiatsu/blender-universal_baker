@@ -65,7 +65,7 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
             layout.label(text="Baker Settings", icon=ICON_BAKER)
             return
 
-        layout.label(text=f"{active_baker.image_name} Baker Settings", icon=ICON_BAKER)
+        layout.label(text=f"{active_baker.name} Baker Settings", icon=ICON_BAKER)
 
     @baker_needed
     def draw(self, context):
@@ -82,11 +82,9 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
         if active_baker is None:
             return
 
-        project = BakeController.project(context)
-        if project is not None:
-            baker_settings = active_baker.baker_settings
-            if baker_settings is not None:
-                self.draw_baker_settings(context, box, active_baker, baker_settings)
+        baker_settings = active_baker.baker_settings
+        if baker_settings is not None:
+            self.draw_baker_settings(context, box, active_baker, baker_settings)
 
         box = layout.box()
         box.prop(
@@ -97,12 +95,12 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
         )
 
         if active_baker.override_settings:
-            box.label(text=f"{active_baker.image_name} settings")
+            box.label(text=f"{active_baker.name} settings")
         else:
             box.label(text="Inherited from Global Settings")
 
     def draw_baker_settings(self, context, layout, baker: UBK_Baker, baker_settings: UBK_BakerSettings):
-        draw_baker_preset(self, context)
+        draw_baker_preset(self, context, layout)
         definition = registry_definition.get(baker.baker)
         if definition is None:
             layout.label(text=f"Definition for {baker.baker} not found")

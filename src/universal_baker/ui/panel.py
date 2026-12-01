@@ -180,10 +180,10 @@ def draw_baker_settings(self, layout, context):
     active_baker = BakeController.active_baker(context)
     assert active_baker is not None
 
-    box.prop(active_baker, "image_name")
+    box.prop(active_baker, "name")
     layout.prop(active_baker, "override_settings", toggle=1)
     if active_baker.override_settings:
-        box.label(text=f"{active_object.target.object.name}_{active_baker.image_name} settings")
+        box.label(text=f"{active_object.target.object.name}_{active_baker.name} settings")
     else:
         box.label(text="Inherited from Global Settings")
 
@@ -442,7 +442,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
             column.prop(
                 project.visualization,
                 "enabled_preview",
-                text=f"Preview {baker.image_name}" if baker.previewable else "This Baker Cannot Be previewed",
+                text=f"Preview {baker.name}" if baker.previewable else "This Baker Cannot Be previewed",
                 toggle=1,
                 icon=ICON_PREVIEW_ENABLE if project.visualization.enabled_preview else ICON_PREVIEW,
             )

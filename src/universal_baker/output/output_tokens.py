@@ -81,7 +81,7 @@ def resolve_color_attribute_name(
         bake_group_name=bake_group.name,
         baker=baker,
         packer=None,
-        image_name=baker.image_name,
+        image_name=baker.name,
         scene=scene,
         extension="",
     )

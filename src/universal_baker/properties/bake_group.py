@@ -4,10 +4,10 @@ import bpy
 from bpy.props import (
     BoolProperty,
     CollectionProperty,
+    EnumProperty,
     IntProperty,
     PointerProperty,
     StringProperty,
-    EnumProperty,
 )
 from bpy.types import PropertyGroup
 
