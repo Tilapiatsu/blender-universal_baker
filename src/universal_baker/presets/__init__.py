@@ -1,7 +1,11 @@
-from . import baker_preset
+from . import (
+    baker_preset,
+    baking_preset,
+)
 
 modules = (
     baker_preset,
+    baking_preset,
     # renderer_preset,
 )
 

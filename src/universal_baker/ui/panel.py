@@ -16,6 +16,7 @@ from universal_baker.constant import (
 )
 
 from ..core.controller import BakeController
+from ..presets.baking_preset import panel_func as draw_baking_preset
 
 
 # -------------------------------------------------------------------------
@@ -193,7 +194,7 @@ def draw_baker_settings(self, layout, context):
 # -------------------------------------------------------------------------
 
 
-def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
+def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all=False, mode="GLOBAL"):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
@@ -201,6 +202,7 @@ def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all
     if internal_data is None:
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
     else:
+        draw_baking_preset(layout, mode)
         layout.prop(settings_bake, "device")
         if draw_all or active_bake_group is not None and active_bake_group.bake_target == "IMAGE_TEXTURES":
             layout.prop(settings_bake, "margin")

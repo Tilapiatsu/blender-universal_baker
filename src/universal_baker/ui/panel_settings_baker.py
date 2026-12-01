@@ -41,7 +41,7 @@ def draw_map_settings(self, context, draw: Callable):
         settings_bake = project.settings_bake
         layout.enabled = False
 
-    draw(layout, settings_bake, active_bake_group)
+    draw(layout, settings_bake, active_bake_group, mode="ACTIVE")
 
 
 # -------------------------------------------------------------------------

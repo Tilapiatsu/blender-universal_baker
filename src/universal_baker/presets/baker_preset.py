@@ -20,7 +20,6 @@ class UMI_PT_baker_presets(PresetPanel, Panel):
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
 class WM_MT_UBKBakerPresets(Menu):
     bl_label = "Baker Presets"
-    preset_subdir = "UBK/presets"
     preset_operator = "script.execute_preset"
     draw = Menu.draw_preset
 

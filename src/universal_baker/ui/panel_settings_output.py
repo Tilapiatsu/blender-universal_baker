@@ -26,7 +26,7 @@ def draw_global_output_settings(self, context, draw: Callable):
 
     settings_bake = project.settings_bake
 
-    draw(layout, settings_bake, draw_all=True)
+    draw(layout, settings_bake, draw_all=True, mode="GLOBAL")
 
 
 # -------------------------------------------------------------------------

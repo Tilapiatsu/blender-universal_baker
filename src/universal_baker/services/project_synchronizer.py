@@ -26,7 +26,7 @@ class ProjectSynchronizer:
             NAME_DICT_BAKE_GROUP[bake_group.uuid] = bake_group.name
 
             for baker in bake_group.bakers:
-                NAME_DICT_BAKER[baker.uuid] = baker.image_name
+                NAME_DICT_BAKER[baker.uuid] = baker.name
                 if baker.accumulated_image is not None:
                     LOG.debug(f"Updating Preview for {baker.accumulated_image.name}")
                     image_preview.update(baker.accumulated_image, baker.accumulated_uuid)
