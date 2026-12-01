@@ -3,15 +3,17 @@ from __future__ import annotations
 import bpy
 
 from ..core.controller import BakeController
-from .panel import UBK_PT_MainPanel, bake_group_needed, draw_bake_group_settings
+from .panel import bake_group_needed, draw_bake_group_settings
 
 # -------------------------------------------------------------------------
 # Main Settings Panel
 # -------------------------------------------------------------------------
 
 
-class UBK_UL_BakeGroupSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
+class UBK_UL_BakeGroupSettingsPanel(bpy.types.Panel):
     bl_idname = "UBK_PT_bake_group_panel"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
     bl_label = ""
     # bl_parent_id = "UBK_PT_UniversalBakerPanel"
     bl_options = {"DEFAULT_CLOSED"}
