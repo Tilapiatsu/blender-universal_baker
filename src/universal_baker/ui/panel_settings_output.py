@@ -34,7 +34,7 @@ def draw_global_output_settings(self, context, draw: Callable):
 # -------------------------------------------------------------------------
 
 
-def draw_output_settings(layout, settings, active_bake_group=None, draw_all=False):
+def draw_output_settings(layout, settings, active_bake_group=None, draw_all=False, mode: str = "GLOBAL"):
     layout.use_property_split = True
     layout.use_property_decorate = False
     internal_data = BakeController.get_output_node(settings.internal_name)

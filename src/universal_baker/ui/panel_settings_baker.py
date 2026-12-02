@@ -8,7 +8,7 @@ from ..constant import ICON_BAKER
 from ..core.controller import BakeController
 from ..core.registry_definition import registry_definition
 from ..parameters_definition.baker_settings import UBK_BakerSettings
-from ..presets.baker_preset import panel_func as draw_baker_preset
+from ..presets.baker import panel_func as draw_baker_preset
 from ..properties.baker import UBK_Baker
 from ..ui.baker_settings_ui import BakerSettingsUI
 from .panel import (
@@ -41,7 +41,7 @@ def draw_map_settings(self, context, draw: Callable):
         settings_bake = project.settings_bake
         layout.enabled = False
 
-    draw(layout, settings_bake, active_bake_group, mode="ACTIVE")
+    draw(layout, settings_bake, active_bake_group, mode="OVERRIDE")
 
 
 # -------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 import bpy
 
 from ..constant import INTERNAL_DATA_NAME
-from ..presets.output_preset import OutputPreset
+from ..presets.output import OutputPreset
 
 
 class InternalDataService:

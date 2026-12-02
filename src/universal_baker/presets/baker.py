@@ -10,10 +10,10 @@ from bpy.types import Menu, Operator, Panel
 from ..core.registry_baker import registry_baker
 
 
-class UMI_PT_baker_presets(PresetPanel, Panel):
+class UBK_PT_baker_presets(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "UBK/presets"
-    preset_operator = "ubk.execute_preset"
+    preset_operator = "script.execute_preset"
     preset_add_operator = "ubk.add_baker_preset"
 
 
@@ -118,7 +118,11 @@ def panel_func(self, context, layout):
     row.operator(AddUBKBakerPreset.bl_idname, text="", icon="REMOVE").remove_active = True
 
 
-classes = (WM_MT_UBKBakerPresets, AddUBKBakerPreset, UMI_PT_baker_presets)
+classes = (
+    WM_MT_UBKBakerPresets,
+    AddUBKBakerPreset,
+    # UBK_PT_baker_presets,
+)
 
 
 def register():
