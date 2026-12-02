@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
