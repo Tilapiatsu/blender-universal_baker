@@ -17,7 +17,7 @@ class UBK_PT_baking_presets_global(PresetPanel, Panel):
 
 class UBK_PT_baking_presets_override(PresetPanel, Panel):
     bl_label = "UBK Presets"
-    preset_subdir = "ubk/baking_settings_global"
+    preset_subdir = "ubk/baking_settings_override"
     preset_operator = "script.execute_preset"
     preset_add_operator = "ubk.add_baking_preset_override"
 
@@ -49,8 +49,11 @@ class AddUBKBakingPreset(Operator):
     name: bpy.props.StringProperty(name="Name", default="")
 
     def invoke(self, context, event):
-        wm = context.window_manager
-        return wm.invoke_props_dialog(self, width=320)
+        if self.remove_active:
+            return self.execute(context)
+        else:
+            wm = context.window_manager
+            return wm.invoke_props_dialog(self, width=320)
 
     def draw(self, context):
         layout = self.layout
@@ -109,8 +112,8 @@ class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
 
 class AddUBKBakingPresetOverride(AddUBKBakingPresetBase):
     bl_idname = "ubk.add_baking_preset_override"
-    bl_label = "Add UBK Baking Preset Global"
-    preset_menu = "WM_MT_UBKBakingPresetsGlobal"
+    bl_label = "Add UBK Baking Preset Override"
+    preset_menu = "WM_MT_UBKBakingPresetsOverride"
 
     preset_subdir = "ubk/baking_settings_override"
     source_settings = "active_baker.settings"
@@ -119,17 +122,15 @@ class AddUBKBakingPresetOverride(AddUBKBakingPresetBase):
 def panel_func_global(layout):
     row = layout.row(align=True)
     row.menu(WM_MT_UBKBakingPresetsGlobal.__name__, text=WM_MT_UBKBakingPresetsGlobal.bl_label)
-    row.operator(AddUBKBakingPreset.bl_idname, text="", icon="ADD")
-    op = row.operator(AddUBKBakingPreset.bl_idname, text="", icon="REMOVE")
-    op.remove_active = True
+    row.operator(AddUBKBakingPreset.bl_idname, text="", icon="ADD").remove_active = False
+    row.operator(AddUBKBakingPreset.bl_idname, text="", icon="REMOVE").remove_active = True
 
 
 def panel_func_override(layout):
     row = layout.row(align=True)
     row.menu(WM_MT_UBKBakingPresetsOverride.__name__, text=WM_MT_UBKBakingPresetsOverride.bl_label)
-    row.operator(AddUBKBakingPreset.bl_idname, text="", icon="ADD")
-    op = row.operator(AddUBKBakingPreset.bl_idname, text="", icon="REMOVE")
-    op.remove_active = True
+    row.operator(AddUBKBakingPreset.bl_idname, text="", icon="ADD").remove_active = False
+    row.operator(AddUBKBakingPreset.bl_idname, text="", icon="REMOVE").remove_active = True
 
 
 classes = (

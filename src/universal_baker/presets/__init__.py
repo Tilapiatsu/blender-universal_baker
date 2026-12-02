@@ -1,12 +1,14 @@
 from . import (
     baker,
     baking,
+    sampling,
 )
 
 modules = (
     baker,
     baking,
-    # renderer_preset,
+    sampling,
+    # renderer,
 )
 
 

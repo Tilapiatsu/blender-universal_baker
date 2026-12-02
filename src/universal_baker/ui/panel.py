@@ -18,6 +18,8 @@ from universal_baker.constant import (
 from ..core.controller import BakeController
 from ..presets.baking import panel_func_global as draw_baking_preset_global
 from ..presets.baking import panel_func_override as draw_baking_preset_override
+from ..presets.sampling import panel_func_global as draw_sampling_preset_global
+from ..presets.sampling import panel_func_override as draw_sampling_preset_override
 
 
 # -------------------------------------------------------------------------
@@ -228,6 +230,11 @@ def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_a
     if internal_data is None:
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
     else:
+        if mode == "GLOBAL":
+            draw_sampling_preset_global(layout)
+        else:
+            draw_sampling_preset_override(layout)
+
         layout.prop(settings_bake, "adaptive_sampling")
         if settings_bake.adaptive_sampling:
             layout.prop(settings_bake, "noise_threshold")
