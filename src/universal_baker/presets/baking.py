@@ -5,8 +5,6 @@ from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 from bpy.types import Menu, Operator, Panel
 
-from .proxy import PresetSettingsProxy, get_preset_settings
-
 
 class UBK_PT_baking_presets_global(PresetPanel, Panel):
     bl_label = "UBK Presets"
@@ -68,7 +66,7 @@ class AddUBKBakingPreset(AddPresetBase, Operator):
                 "Read values from global bake settings",
             ),
             (
-                "ACTIVE_BAKER",
+                "OVERRIDE",
                 "Active Baker",
                 "Read values from the active baker",
             ),
@@ -88,26 +86,23 @@ class AddUBKBakingPreset(AddPresetBase, Operator):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
-        # Resolve the selected source.
-        settings = get_preset_settings(context, self.source)
+        target_name = "_ubk_preset_target"
 
-        # AddPresetBase evaluates preset_values with bpy available.
-        # Expose the proxy through that namespace.
-        proxy_name = "_ubk_preset_settings"
+        had_previous = hasattr(bpy, target_name)
+        previous = getattr(bpy, target_name, None)
 
-        had_previous = hasattr(bpy, proxy_name)
-        previous = getattr(bpy, proxy_name, None)
-
-        setattr(bpy, proxy_name, PresetSettingsProxy(settings))
+        # During saving, use the selected source.
+        # During loading, this is injected by the application operator.
+        setattr(bpy, target_name, self.source)
 
         try:
             return super().execute(context)
 
         finally:
             if had_previous:
-                setattr(bpy, proxy_name, previous)
+                setattr(bpy, target_name, previous)
             else:
-                delattr(bpy, proxy_name)
+                delattr(bpy, target_name)
 
 
 # ------------------------------------------------------------------------
@@ -116,12 +111,11 @@ class AddUBKBakingPreset(AddPresetBase, Operator):
 
 
 class UBK_OT_execute_baking_preset_base:
-    """Shared implementation for the two preset application operators."""
-
     filepath: bpy.props.StringProperty(subtype="FILE_PATH")
     menu_idname: bpy.props.StringProperty()
 
     target = "GLOBAL"
+    preset_menu_idname = ""
 
     def execute(self, context):
         target_name = "_ubk_preset_target"
@@ -134,7 +128,7 @@ class UBK_OT_execute_baking_preset_base:
         try:
             return bpy.ops.script.execute_preset(
                 filepath=self.filepath,
-                menu_idname=self.menu_idname,
+                menu_idname=self.preset_menu_idname,
             )
 
         finally:
@@ -142,6 +136,28 @@ class UBK_OT_execute_baking_preset_base:
                 setattr(bpy, target_name, previous)
             else:
                 delattr(bpy, target_name)
+
+
+class UBK_OT_execute_baking_preset_global(
+    UBK_OT_execute_baking_preset_base,
+    Operator,
+):
+    bl_idname = "ubk.execute_baking_preset_global"
+    bl_label = "Apply Baking Preset"
+
+    target = "GLOBAL"
+    preset_menu_idname = "WM_MT_UBKBakingPresetsGlobal"
+
+
+class UBK_OT_execute_baking_preset_override(
+    UBK_OT_execute_baking_preset_base,
+    Operator,
+):
+    bl_idname = "ubk.execute_baking_preset_override"
+    bl_label = "Apply Baking Preset"
+
+    target = "OVERRIDE"
+    preset_menu_idname = "WM_MT_UBKBakingPresetsOverride"
 
 
 class AddUBKBakingPresetGlobal(
@@ -165,26 +181,6 @@ class AddUBKBakingPresetOverride(
     preset_menu = "WM_MT_UBKBakingPresetsOverride"
 
     preset_subdir = "ubk/baking_settings"
-    target = "OVERRIDE"
-
-
-class UBK_OT_execute_baking_preset_global(
-    UBK_OT_execute_baking_preset_base,
-    Operator,
-):
-    bl_idname = "ubk.execute_baking_preset_global"
-    bl_label = "Apply Baking Preset"
-
-    target = "GLOBAL"
-
-
-class UBK_OT_execute_baking_preset_override(
-    UBK_OT_execute_baking_preset_base,
-    Operator,
-):
-    bl_idname = "ubk.execute_baking_preset_override"
-    bl_label = "Apply Baking Preset"
-
     target = "OVERRIDE"
 
 
