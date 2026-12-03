@@ -8,7 +8,9 @@ from ..constant import ICON_BAKER
 from ..core.controller import BakeController
 from ..core.registry_definition import registry_definition
 from ..parameters_definition.baker_settings import UBK_BakerSettings
-from ..presets.baker import panel_func as draw_baker_preset
+from ..presets.baker import UBK_PT_baker_presets
+from ..presets.baking import UBK_PT_baking_presets_override
+from ..presets.sampling import UBK_PT_sampling_presets_override
 from ..properties.baker import UBK_Baker
 from ..ui.baker_settings_ui import BakerSettingsUI
 from .panel import (
@@ -67,6 +69,9 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
 
         layout.label(text=f"{active_baker.name} Baker Settings", icon=ICON_BAKER)
 
+    def draw_header_preset(self, _context):
+        UBK_PT_baker_presets.draw_panel_header(self.layout)
+
     @baker_needed
     def draw(self, context):
         layout = self.layout
@@ -100,7 +105,6 @@ class UBK_PT_BakerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
             box.label(text="Inherited from Global Settings")
 
     def draw_baker_settings(self, context, layout, baker: UBK_Baker, baker_settings: UBK_BakerSettings):
-        draw_baker_preset(self, context, layout)
         definition = registry_definition.get(baker.baker)
         if definition is None:
             layout.label(text=f"Definition for {baker.baker} not found")
@@ -133,6 +137,9 @@ class UBK_PT_BakerSettingsOutputPanel(UBK_PT_MainPanel, bpy.types.Panel):
 
         return active_bake_group.bake_target == "IMAGE_TEXTURES"
 
+    # def draw_header_preset(self, _context):
+    #     UBK_PT_output_presets_override.draw_panel_header(self.layout)
+
     def draw(self, context):
         draw_map_settings(self, context, draw_output_settings)
 
@@ -147,6 +154,9 @@ class UBK_PT_BakerSettingsBakingPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_label = "Baking"
     bl_options = {"DEFAULT_CLOSED"}
 
+    def draw_header_preset(self, _context):
+        UBK_PT_baking_presets_override.draw_panel_header(self.layout)
+
     def draw(self, context):
         draw_map_settings(self, context, draw_baking_settings)
 
@@ -160,6 +170,9 @@ class UBK_PT_BakerSettingsSamplingPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_parent_id = "UBK_PT_settings_baker_panel"
     bl_label = "Sampling"
     bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header_preset(self, _context):
+        UBK_PT_sampling_presets_override.draw_panel_header(self.layout)
 
     def draw(self, context):
         draw_map_settings(self, context, draw_sampling_settings)

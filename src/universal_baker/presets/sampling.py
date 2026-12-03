@@ -10,14 +10,14 @@ class UBK_PT_sampling_presets_global(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/sampling_settings_global"
     preset_operator = "script.execute_preset"
-    preset_add_operator = "ubk.add_sampling_preset_global"
+    preset_add_operator = "ubk.add_sampling_preset"
 
 
 class UBK_PT_sampling_presets_override(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/sampling_settings_override"
     preset_operator = "script.execute_preset"
-    preset_add_operator = "ubk.add_sampling_preset_override"
+    preset_add_operator = "ubk.add_sampling_preset"
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
@@ -39,7 +39,7 @@ class AddUBKSamplingPreset(Operator):
     bl_idname = "ubk.add_sampling_preset"
     bl_label = "Add UBK Sampling Preset"
 
-    remove_active: bpy.props.BoolProperty(
+    remove_name: bpy.props.BoolProperty(
         name="Remove Active",
         default=False,
     )
@@ -47,7 +47,7 @@ class AddUBKSamplingPreset(Operator):
     name: bpy.props.StringProperty(name="Name", default="")
 
     def invoke(self, context, event):
-        if self.remove_active:
+        if self.remove_name:
             return self.execute(context)
         else:
             wm = context.window_manager
@@ -59,8 +59,8 @@ class AddUBKSamplingPreset(Operator):
 
     def execute(self, context):
 
-        bpy.ops.ubk.add_sampling_preset_global(name=self.name, remove_active=self.remove_active)
-        bpy.ops.ubk.add_sampling_preset_override(name=self.name, remove_active=self.remove_active)
+        bpy.ops.ubk.add_sampling_preset_global(name=self.name, remove_active=self.remove_name)
+        bpy.ops.ubk.add_sampling_preset_override(name=self.name, remove_active=self.remove_name)
 
         return {"FINISHED"}
 

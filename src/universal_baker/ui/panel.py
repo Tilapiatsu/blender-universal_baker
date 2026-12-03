@@ -16,10 +16,6 @@ from universal_baker.constant import (
 )
 
 from ..core.controller import BakeController
-from ..presets.baking import panel_func_global as draw_baking_preset_global
-from ..presets.baking import panel_func_override as draw_baking_preset_override
-from ..presets.sampling import panel_func_global as draw_sampling_preset_global
-from ..presets.sampling import panel_func_override as draw_sampling_preset_override
 
 
 # -------------------------------------------------------------------------
@@ -204,12 +200,8 @@ def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all
     internal_data = BakeController.get_output_node(settings_bake.internal_name)
     if internal_data is None:
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
-    else:
-        if mode == "GLOBAL":
-            draw_baking_preset_global(layout)
-        else:
-            draw_baking_preset_override(layout)
 
+    else:
         layout.prop(settings_bake, "device")
         if draw_all or active_bake_group is not None and active_bake_group.bake_target == "IMAGE_TEXTURES":
             layout.prop(settings_bake, "margin")
@@ -229,12 +221,8 @@ def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_a
     internal_data = BakeController.get_output_node(settings_bake.internal_name)
     if internal_data is None:
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
-    else:
-        if mode == "GLOBAL":
-            draw_sampling_preset_global(layout)
-        else:
-            draw_sampling_preset_override(layout)
 
+    else:
         layout.prop(settings_bake, "adaptive_sampling")
         if settings_bake.adaptive_sampling:
             layout.prop(settings_bake, "noise_threshold")

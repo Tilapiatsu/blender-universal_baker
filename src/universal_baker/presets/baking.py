@@ -5,17 +5,19 @@ from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 from bpy.types import Menu, Operator, Panel
 
+from .proxy import PresetSettingsProxy, get_preset_settings
+
 
 class UBK_PT_baking_presets_global(PresetPanel, Panel):
     bl_label = "UBK Presets"
-    preset_subdir = "ubk/baking_settings_global"
+    preset_subdir = "ubk/baking_settings"
     preset_operator = "script.execute_preset"
     preset_add_operator = "ubk.add_baking_preset_global"
 
 
 class UBK_PT_baking_presets_override(PresetPanel, Panel):
     bl_label = "UBK Presets"
-    preset_subdir = "ubk/baking_settings_override"
+    preset_subdir = "ubk/baking_settings"
     preset_operator = "script.execute_preset"
     preset_add_operator = "ubk.add_baking_preset_override"
 
@@ -39,15 +41,15 @@ class AddUBKBakingPreset(Operator):
     bl_idname = "ubk.add_baking_preset"
     bl_label = "Add UBK Baking Preset"
 
-    remove_active: bpy.props.BoolProperty(
-        name="Remove Active",
+    remove_name: bpy.props.BoolProperty(
+        name="Remove Name",
         default=False,
     )
 
     name: bpy.props.StringProperty(name="Name", default="")
 
     def invoke(self, context, event):
-        if self.remove_active:
+        if self.remove_name:
             return self.execute(context)
         else:
             wm = context.window_manager
@@ -58,9 +60,8 @@ class AddUBKBakingPreset(Operator):
         layout.prop(self, "name")
 
     def execute(self, context):
-
-        bpy.ops.ubk.add_baking_preset_global(name=self.name, remove_active=self.remove_active)
-        bpy.ops.ubk.add_baking_preset_override(name=self.name, remove_active=self.remove_active)
+        bpy.ops.ubk.add_baking_preset_global(name=self.name, remove_active=self.remove_name)
+        bpy.ops.ubk.add_baking_preset_override(name=self.name, remove_active=self.remove_name)
 
         return {"FINISHED"}
 
@@ -70,33 +71,70 @@ class AddUBKBakingPresetBase(AddPresetBase, Operator):
     bl_label = "Add UBK Baking Preset Base"
 
     preset_defines = [
-        "ubk_project = bpy.context.scene.ubk_project",
-        "active_bake_group = ubk_project.bake_groups[ubk_project.active_bake_group_index]",
-        "active_baker = active_bake_group.bakers[active_bake_group.active_baker_index]",
+        "from universal_baker.presets.proxy import PresetSettingsProxy",
+        "from universal_baker.presets.proxy import get_preset_targets",
+        "ubk_settings = PresetSettingsProxy(targets=get_preset_targets(bpy.context))",
     ]
+    preset_property_names = (
+        "device",
+        "margin",
+        "margin_type",
+        "use_clear",
+    )
 
     @property
     def preset_values(self):
-        from ..core.controller import BakeController
+        return [f"_ubk_preset_settings.{name}" for name in self.preset_property_names]
 
-        active_bake_group = BakeController.active_bake_group(bpy.context)
+    def execute(self, context):
+        # Removing a preset doesn't need a source settings object.
+        if self.remove_active or self.remove_name:
+            return super().execute(context)
 
-        if active_bake_group is None:
-            raise AttributeError("No active Bake Group")
+        source_settings = get_preset_settings(
+            context,
+            self.source,
+        )
 
-        active_baker = BakeController.active_baker(bpy.context)
+        # The expressions in preset_values are evaluated by
+        # AddPresetBase in the bl_operators.presets module.
+        #
+        # Temporarily expose our proxy in that module's globals.
+        import bl_operators.presets as blender_presets
 
-        if active_baker is None:
-            raise AttributeError("No active Baker")
+        proxy_name = "_ubk_preset_settings"
 
-        ret = [
-            f"{self.source_settings}.device",
-            f"{self.source_settings}.margin",
-            f"{self.source_settings}.margin_type",
-            f"{self.source_settings}.use_clear",
-        ]
+        proxy = PresetSettingsProxy(
+            source=source_settings,
+            targets=[],
+        )
 
-        return ret
+        previous_proxy = getattr(
+            blender_presets,
+            proxy_name,
+            None,
+        )
+
+        had_previous_proxy = hasattr(
+            blender_presets,
+            proxy_name,
+        )
+
+        setattr(blender_presets, proxy_name, proxy)
+
+        try:
+            # AddPresetBase writes the native Python preset file.
+            return super().execute(context)
+
+        finally:
+            if had_previous_proxy:
+                setattr(
+                    blender_presets,
+                    proxy_name,
+                    previous_proxy,
+                )
+            else:
+                delattr(blender_presets, proxy_name)
 
 
 class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
@@ -104,8 +142,8 @@ class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
     bl_label = "Add UBK Baking Preset Global"
     preset_menu = "WM_MT_UBKBakingPresetsGlobal"
 
-    preset_subdir = "ubk/baking_settings_global"
-    source_settings = "ubk_project.settings_bake"
+    preset_subdir = "ubk/baking_settings"
+    source = "GLOBAL"
 
 
 class AddUBKBakingPresetOverride(AddUBKBakingPresetBase):
@@ -113,8 +151,8 @@ class AddUBKBakingPresetOverride(AddUBKBakingPresetBase):
     bl_label = "Add UBK Baking Preset Override"
     preset_menu = "WM_MT_UBKBakingPresetsOverride"
 
-    preset_subdir = "ubk/baking_settings_override"
-    source_settings = "active_baker.settings"
+    preset_subdir = "ubk/baking_settings"
+    source = "OVERRIDE"
 
 
 def panel_func_global(layout):

@@ -10,11 +10,30 @@ from bpy.types import Menu, Operator, Panel
 from ..core.registry_baker import registry_baker
 
 
+def _preset_subdir():
+    from ..core.controller import BakeController
+
+    active_baker = BakeController.active_baker(bpy.context)
+
+    if active_baker is None:
+        raise AttributeError("No active Baker")
+
+    producer = registry_baker[active_baker.baker]
+
+    if producer is None:
+        raise AttributeError("Producer not found")
+
+    return AddUBKBakerPreset.operator_path(producer.name)
+
+
 class UBK_PT_baker_presets(PresetPanel, Panel):
     bl_label = "UBK Presets"
-    preset_subdir = "UBK/presets"
     preset_operator = "script.execute_preset"
     preset_add_operator = "ubk.add_baker_preset"
+
+    @property
+    def preset_subdir(self):
+        return _preset_subdir()
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
@@ -25,24 +44,7 @@ class WM_MT_UBKBakerPresets(Menu):
 
     @property
     def preset_subdir(self):
-        from ..core.controller import BakeController
-
-        active_bake_group = BakeController.active_bake_group(bpy.context)
-
-        if active_bake_group is None:
-            raise AttributeError("No active Bake Group")
-
-        active_baker = BakeController.active_baker(bpy.context)
-
-        if active_baker is None:
-            raise AttributeError("No active Baker")
-
-        producer = registry_baker[active_baker.baker]
-
-        if producer is None:
-            raise AttributeError("Producer not found")
-
-        return AddUBKBakerPreset.operator_path(producer.name)
+        return _preset_subdir()
 
 
 class AddUBKBakerPreset(AddPresetBase, Operator):
@@ -60,19 +62,7 @@ class AddUBKBakerPreset(AddPresetBase, Operator):
 
     @property
     def preset_subdir(self):
-        from ..core.controller import BakeController
-
-        active_baker = BakeController.active_baker(bpy.context)
-
-        if active_baker is None:
-            raise AttributeError("No active Baker")
-
-        producer = registry_baker[active_baker.baker]
-
-        if producer is None:
-            raise AttributeError("Producer not found")
-
-        return AddUBKBakerPreset.operator_path(producer.name)
+        return _preset_subdir()
 
     @property
     def preset_values(self):
@@ -121,7 +111,7 @@ def panel_func(self, context, layout):
 classes = (
     WM_MT_UBKBakerPresets,
     AddUBKBakerPreset,
-    # UBK_PT_baker_presets,
+    UBK_PT_baker_presets,
 )
 
 
