@@ -71,9 +71,9 @@ class AddUBKBakingPresetBase(AddPresetBase, Operator):
     bl_label = "Add UBK Baking Preset Base"
 
     preset_defines = [
-        "from universal_baker.presets.proxy import PresetSettingsProxy",
-        "from universal_baker.presets.proxy import get_preset_targets",
-        "ubk_settings = PresetSettingsProxy(targets=get_preset_targets(bpy.context))",
+        "from universal_baker.presets.baking import PresetSettingsProxy",
+        "from universal_baker.presets.baking import get_preset_settings",
+        "bpy._ubk_preset_settings = PresetSettingsProxy(get_preset_settings(bpy.context, bpy._ubk_preset_target))",
     ]
     preset_property_names = (
         "device",
@@ -84,57 +84,29 @@ class AddUBKBakingPresetBase(AddPresetBase, Operator):
 
     @property
     def preset_values(self):
-        return [f"_ubk_preset_settings.{name}" for name in self.preset_property_names]
+        return [f"bpy._ubk_preset_settings.{name}" for name in self.preset_property_names]
 
     def execute(self, context):
-        # Removing a preset doesn't need a source settings object.
-        if self.remove_active or self.remove_name:
-            return super().execute(context)
+        # Resolve the selected source.
+        settings = get_preset_settings(context, self.source)
 
-        source_settings = get_preset_settings(
-            context,
-            self.source,
-        )
-
-        # The expressions in preset_values are evaluated by
-        # AddPresetBase in the bl_operators.presets module.
-        #
-        # Temporarily expose our proxy in that module's globals.
-        import bl_operators.presets as blender_presets
-
+        # AddPresetBase evaluates preset_values with bpy available.
+        # Expose the proxy through that namespace.
         proxy_name = "_ubk_preset_settings"
 
-        proxy = PresetSettingsProxy(
-            source=source_settings,
-            targets=[],
-        )
+        had_previous = hasattr(bpy, proxy_name)
+        previous = getattr(bpy, proxy_name, None)
 
-        previous_proxy = getattr(
-            blender_presets,
-            proxy_name,
-            None,
-        )
-
-        had_previous_proxy = hasattr(
-            blender_presets,
-            proxy_name,
-        )
-
-        setattr(blender_presets, proxy_name, proxy)
+        setattr(bpy, proxy_name, PresetSettingsProxy(settings))
 
         try:
-            # AddPresetBase writes the native Python preset file.
             return super().execute(context)
 
         finally:
-            if had_previous_proxy:
-                setattr(
-                    blender_presets,
-                    proxy_name,
-                    previous_proxy,
-                )
+            if had_previous:
+                setattr(bpy, proxy_name, previous)
             else:
-                delattr(blender_presets, proxy_name)
+                delattr(bpy, proxy_name)
 
 
 class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
