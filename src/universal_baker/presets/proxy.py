@@ -29,3 +29,10 @@ def get_preset_settings(context, target):
         return baker.settings
 
     raise ValueError(f"Unknown settings target: {target}")
+
+
+PRESET_DEFINES = [
+    "from universal_baker.presets.proxy import PresetSettingsProxy",
+    "from universal_baker.presets.proxy import get_preset_settings",
+    "bpy._ubk_preset_settings = PresetSettingsProxy(get_preset_settings(bpy.context, bpy._ubk_preset_target))",
+]

@@ -5,117 +5,181 @@ from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 from bpy.types import Menu, Operator, Panel
 
+from .proxy import PRESET_DEFINES
+
 
 class UBK_PT_sampling_presets_global(PresetPanel, Panel):
     bl_label = "UBK Presets"
-    preset_subdir = "ubk/sampling_settings_global"
-    preset_operator = "script.execute_preset"
+    preset_subdir = "ubk/sampling_settings"
+    preset_operator = "ubk.execute_sampling_preset_global"
     preset_add_operator = "ubk.add_sampling_preset"
 
 
 class UBK_PT_sampling_presets_override(PresetPanel, Panel):
     bl_label = "UBK Presets"
-    preset_subdir = "ubk/sampling_settings_override"
-    preset_operator = "script.execute_preset"
+    preset_subdir = "ubk/sampling_settings"
+    preset_operator = "ubk.execute_sampling_preset_override"
     preset_add_operator = "ubk.add_sampling_preset"
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
 class WM_MT_UBKSamplingPresetsGlobal(Menu):
     bl_label = "Sampling Presets"
-    preset_operator = "script.execute_preset"
+    preset_operator = "ubk.execute_sampling_preset_global"
     draw = Menu.draw_preset
-    preset_subdir = "ubk/sampling_settings_global"
+    preset_subdir = "ubk/sampling_settings"
 
 
 class WM_MT_UBKSamplingPresetsOverride(Menu):
     bl_label = "Sampling Presets"
-    preset_operator = "script.execute_preset"
+    preset_operator = "ubk.execute_sampling_preset_override"
     draw = Menu.draw_preset
-    preset_subdir = "ubk/sampling_settings_override"
+    preset_subdir = "ubk/sampling_settings"
 
 
-class AddUBKSamplingPreset(Operator):
+class AddUBKSamplingPreset(AddPresetBase, Operator):
     bl_idname = "ubk.add_sampling_preset"
-    bl_label = "Add UBK Sampling Preset"
+    bl_label = "Add Sampling Preset"
+    preset_menu = "WM_MT_UBKSamplingPresetsGlobal"
 
-    remove_name: bpy.props.BoolProperty(
-        name="Remove Active",
-        default=False,
+    preset_subdir = "ubk/sampling_settings"
+
+    # Properties included in the preset.
+    preset_property_names = (
+        "adaptive_sampling",
+        "noise_threshold",
+        "min_samples",
+        "max_samples",
+        "samples",
     )
 
-    name: bpy.props.StringProperty(name="Name", default="")
-
-    def invoke(self, context, event):
-        if self.remove_name:
-            return self.execute(context)
-        else:
-            wm = context.window_manager
-            return wm.invoke_props_dialog(self, width=320)
-
-    def draw(self, context):
-        layout = self.layout
-        layout.prop(self, "name")
-
-    def execute(self, context):
-
-        bpy.ops.ubk.add_sampling_preset_global(name=self.name, remove_active=self.remove_name)
-        bpy.ops.ubk.add_sampling_preset_override(name=self.name, remove_active=self.remove_name)
-
-        return {"FINISHED"}
-
-
-class AddUBKSampingPresetBase(AddPresetBase, Operator):
-    bl_idname = "ubk.add_sampling_preset_base"
-    bl_label = "Add UBK Sampling Preset Base"
-
-    preset_defines = [
-        "ubk_project = bpy.context.scene.ubk_project",
-        "active_bake_group = ubk_project.bake_groups[ubk_project.active_bake_group_index]",
-        "active_baker = active_bake_group.bakers[active_bake_group.active_baker_index]",
-    ]
+    # This code is written at the beginning of each generated preset.
+    preset_defines = PRESET_DEFINES
+    source: bpy.props.EnumProperty(
+        name="Save Settings From",
+        items=[
+            (
+                "GLOBAL",
+                "Global Settings",
+                "Read values from global bake settings",
+            ),
+            (
+                "OVERRIDE",
+                "Active Baker",
+                "Read values from the active baker",
+            ),
+        ],
+        default="GLOBAL",
+        options={"SKIP_SAVE"},
+    )
 
     @property
     def preset_values(self):
-        from ..core.controller import BakeController
+        return [f"bpy._ubk_preset_settings.{name}" for name in self.preset_property_names]
 
-        active_bake_group = BakeController.active_bake_group(bpy.context)
+    def draw(self, context):
+        self.layout.prop(self, "source")
 
-        if active_bake_group is None:
-            raise AttributeError("No active Bake Group")
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
 
-        active_baker = BakeController.active_baker(bpy.context)
+    def execute(self, context):
+        target_name = "_ubk_preset_target"
 
-        if active_baker is None:
-            raise AttributeError("No active Baker")
+        had_previous = hasattr(bpy, target_name)
+        previous = getattr(bpy, target_name, None)
 
-        ret = [
-            f"{self.source_settings}.adaptive_sampling",
-            f"{self.source_settings}.samples",
-            f"{self.source_settings}.noise_threshold",
-            f"{self.source_settings}.min_samples",
-            f"{self.source_settings}.max_samples",
-        ]
+        # During saving, use the selected source.
+        # During loading, this is injected by the application operator.
+        setattr(bpy, target_name, self.source)
 
-        return ret
+        try:
+            return super().execute(context)
+
+        finally:
+            if had_previous:
+                setattr(bpy, target_name, previous)
+            else:
+                delattr(bpy, target_name)
 
 
-class AddUBKSamplingPresetGlobal(AddUBKSampingPresetBase):
+# ------------------------------------------------------------------------
+# Apply preset
+# ------------------------------------------------------------------------
+
+
+class UBK_OT_execute_sampling_preset_base:
+    filepath: bpy.props.StringProperty(subtype="FILE_PATH")
+    menu_idname: bpy.props.StringProperty()
+
+    target = "GLOBAL"
+    preset_menu_idname = ""
+
+    def execute(self, context):
+        target_name = "_ubk_preset_target"
+
+        had_previous = hasattr(bpy, target_name)
+        previous = getattr(bpy, target_name, None)
+
+        setattr(bpy, target_name, self.target)
+
+        try:
+            return bpy.ops.script.execute_preset(
+                filepath=self.filepath,
+                menu_idname=self.preset_menu_idname,
+            )
+
+        finally:
+            if had_previous:
+                setattr(bpy, target_name, previous)
+            else:
+                delattr(bpy, target_name)
+
+
+class UBK_OT_execute_sampling_preset_global(
+    UBK_OT_execute_sampling_preset_base,
+    Operator,
+):
+    bl_idname = "ubk.execute_sampling_preset_global"
+    bl_label = "Apply Sampling Preset"
+
+    target = "GLOBAL"
+    preset_menu_idname = "WM_MT_UBKSamplingPresetsGlobal"
+
+
+class UBK_OT_execute_sampling_preset_override(
+    UBK_OT_execute_sampling_preset_base,
+    Operator,
+):
+    bl_idname = "ubk.execute_sampling_preset_override"
+    bl_label = "Apply Sampling Preset"
+
+    target = "OVERRIDE"
+    preset_menu_idname = "WM_MT_UBKSamplingPresetsOverride"
+
+
+class AddUBKSamplingPresetGlobal(
+    UBK_OT_execute_sampling_preset_base,
+    Operator,
+):
     bl_idname = "ubk.add_sampling_preset_global"
     bl_label = "Add UBK Sampling Preset Global"
     preset_menu = "WM_MT_UBKSamplingPresetsGlobal"
 
-    preset_subdir = "ubk/sampling_settings_global"
-    source_settings = "ubk_project.settings_bake"
+    preset_subdir = "ubk/sampling_settings"
+    target = "GLOBAL"
 
 
-class AddUBKSamplingPresetOverride(AddUBKSampingPresetBase):
+class AddUBKSamplingPresetOverride(
+    UBK_OT_execute_sampling_preset_base,
+    Operator,
+):
     bl_idname = "ubk.add_sampling_preset_override"
     bl_label = "Add UBK Sampling Preset Override"
     preset_menu = "WM_MT_UBKSamplingPresetsOverride"
 
-    preset_subdir = "ubk/sampling_settings_override"
-    source_settings = "active_baker.settings"
+    preset_subdir = "ubk/sampling_settings"
+    target = "OVERRIDE"
 
 
 def panel_func_global(layout):
@@ -133,6 +197,8 @@ def panel_func_override(layout):
 
 
 classes = (
+    UBK_OT_execute_sampling_preset_global,
+    UBK_OT_execute_sampling_preset_override,
     WM_MT_UBKSamplingPresetsGlobal,
     WM_MT_UBKSamplingPresetsOverride,
     AddUBKSamplingPreset,

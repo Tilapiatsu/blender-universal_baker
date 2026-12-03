@@ -5,6 +5,8 @@ from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 from bpy.types import Menu, Operator, Panel
 
+from .proxy import PRESET_DEFINES
+
 
 class UBK_PT_baking_presets_global(PresetPanel, Panel):
     bl_label = "UBK Presets"
@@ -51,11 +53,7 @@ class AddUBKBakingPreset(AddPresetBase, Operator):
     )
 
     # This code is written at the beginning of each generated preset.
-    preset_defines = [
-        "from universal_baker.presets.proxy import PresetSettingsProxy",
-        "from universal_baker.presets.proxy import get_preset_settings",
-        "bpy._ubk_preset_settings = PresetSettingsProxy(get_preset_settings(bpy.context, bpy._ubk_preset_target))",
-    ]
+    preset_defines = PRESET_DEFINES
 
     source: bpy.props.EnumProperty(
         name="Save Settings From",
