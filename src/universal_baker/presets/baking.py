@@ -11,15 +11,15 @@ from .proxy import PresetSettingsProxy, get_preset_settings
 class UBK_PT_baking_presets_global(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/baking_settings"
-    preset_operator = "script.execute_preset"
-    preset_add_operator = "ubk.add_baking_preset_global"
+    preset_operator = "script.execute_preset_global"
+    preset_add_operator = "ubk.add_baking_preset"
 
 
 class UBK_PT_baking_presets_override(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/baking_settings"
-    preset_operator = "script.execute_preset"
-    preset_add_operator = "ubk.add_baking_preset_override"
+    preset_operator = "script.execute_preset_override"
+    preset_add_operator = "ubk.add_baking_preset"
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
@@ -37,44 +37,13 @@ class WM_MT_UBKBakingPresetsOverride(Menu):
     preset_subdir = "ubk/baking_settings_override"
 
 
-class AddUBKBakingPreset(Operator):
+class AddUBKBakingPreset(AddPresetBase, Operator):
     bl_idname = "ubk.add_baking_preset"
-    bl_label = "Add UBK Baking Preset"
+    bl_label = "Add Baking Preset"
 
-    remove_name: bpy.props.BoolProperty(
-        name="Remove Name",
-        default=False,
-    )
+    preset_subdir = "ubk/baking_settings"
 
-    name: bpy.props.StringProperty(name="Name", default="")
-
-    def invoke(self, context, event):
-        if self.remove_name:
-            return self.execute(context)
-        else:
-            wm = context.window_manager
-            return wm.invoke_props_dialog(self, width=320)
-
-    def draw(self, context):
-        layout = self.layout
-        layout.prop(self, "name")
-
-    def execute(self, context):
-        bpy.ops.ubk.add_baking_preset_global(name=self.name, remove_active=self.remove_name)
-        bpy.ops.ubk.add_baking_preset_override(name=self.name, remove_active=self.remove_name)
-
-        return {"FINISHED"}
-
-
-class AddUBKBakingPresetBase(AddPresetBase, Operator):
-    bl_idname = "ubk.add_baking_preset_base"
-    bl_label = "Add UBK Baking Preset Base"
-
-    preset_defines = [
-        "from universal_baker.presets.baking import PresetSettingsProxy",
-        "from universal_baker.presets.baking import get_preset_settings",
-        "bpy._ubk_preset_settings = PresetSettingsProxy(get_preset_settings(bpy.context, bpy._ubk_preset_target))",
-    ]
+    # Properties included in the preset.
     preset_property_names = (
         "device",
         "margin",
@@ -82,9 +51,40 @@ class AddUBKBakingPresetBase(AddPresetBase, Operator):
         "use_clear",
     )
 
+    # This code is written at the beginning of each generated preset.
+    preset_defines = [
+        "from universal_baker.presets.proxy import PresetSettingsProxy",
+        "from universal_baker.presets.proxy import get_preset_settings",
+        "bpy._ubk_preset_settings = PresetSettingsProxy(get_preset_settings(bpy.context, bpy._ubk_preset_target))",
+    ]
+
+    source: bpy.props.EnumProperty(
+        name="Save Settings From",
+        items=[
+            (
+                "GLOBAL",
+                "Global Settings",
+                "Read values from global bake settings",
+            ),
+            (
+                "ACTIVE_BAKER",
+                "Active Baker",
+                "Read values from the active baker",
+            ),
+        ],
+        default="GLOBAL",
+        options={"SKIP_SAVE"},
+    )
+
     @property
     def preset_values(self):
         return [f"bpy._ubk_preset_settings.{name}" for name in self.preset_property_names]
+
+    def draw(self, context):
+        self.layout.prop(self, "source")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
         # Resolve the selected source.
@@ -109,7 +109,41 @@ class AddUBKBakingPresetBase(AddPresetBase, Operator):
                 delattr(bpy, proxy_name)
 
 
-class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
+# ------------------------------------------------------------------------
+# Apply preset
+# ------------------------------------------------------------------------
+
+
+class UBK_OT_execute_baking_preset_base:
+    """Shared implementation for the two preset application operators."""
+
+    filepath: bpy.props.StringProperty(subtype="FILE_PATH")
+    menu_idname: bpy.props.StringProperty()
+
+    target = "GLOBAL"
+
+    def execute(self, context):
+        target_name = "_ubk_preset_target"
+
+        had_previous = hasattr(bpy, target_name)
+        previous = getattr(bpy, target_name, None)
+
+        setattr(bpy, target_name, self.target)
+
+        try:
+            return bpy.ops.script.execute_preset(
+                filepath=self.filepath,
+                menu_idname=self.menu_idname,
+            )
+
+        finally:
+            if had_previous:
+                setattr(bpy, target_name, previous)
+            else:
+                delattr(bpy, target_name)
+
+
+class AddUBKBakingPresetGlobal(UBK_OT_execute_baking_preset_base):
     bl_idname = "ubk.add_baking_preset_global"
     bl_label = "Add UBK Baking Preset Global"
     preset_menu = "WM_MT_UBKBakingPresetsGlobal"
@@ -118,7 +152,7 @@ class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
     source = "GLOBAL"
 
 
-class AddUBKBakingPresetOverride(AddUBKBakingPresetBase):
+class AddUBKBakingPresetOverride(UBK_OT_execute_baking_preset_base):
     bl_idname = "ubk.add_baking_preset_override"
     bl_label = "Add UBK Baking Preset Override"
     preset_menu = "WM_MT_UBKBakingPresetsOverride"

@@ -18,7 +18,7 @@ def get_preset_settings(context, target):
     if target == "GLOBAL":
         return project.settings_bake
 
-    if target == "ACTIVE_BAKER":
+    if target == "OVERRIDE":
         from ..core.controller import BakeController
 
         baker = BakeController.active_baker(context)
