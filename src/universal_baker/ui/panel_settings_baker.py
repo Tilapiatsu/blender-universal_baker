@@ -10,6 +10,7 @@ from ..core.registry_definition import registry_definition
 from ..parameters_definition.baker_settings import UBK_BakerSettings
 from ..presets.baker import UBK_PT_baker_presets
 from ..presets.baking import UBK_PT_baking_presets_override
+from ..presets.output import UBK_PT_output_presets_override
 from ..presets.sampling import UBK_PT_sampling_presets_override
 from ..properties.baker import UBK_Baker
 from ..ui.baker_settings_ui import BakerSettingsUI
@@ -127,6 +128,9 @@ class UBK_PT_BakerSettingsOutputPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_parent_id = "UBK_PT_settings_baker_panel"
     bl_label = "Output"
     bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header_preset(self, _context):
+        UBK_PT_output_presets_override.draw_panel_header(self.layout)
 
     @classmethod
     def poll(cls, context):

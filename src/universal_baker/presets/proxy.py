@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import bpy
+
 
 class PresetSettingsProxy:
     def __init__(self, settings):
@@ -27,6 +29,23 @@ def get_preset_settings(context, target):
             raise RuntimeError("No active Baker")
 
         return baker.settings
+
+    raise ValueError(f"Unknown settings target: {target}")
+
+
+def get_preset_format_settings(context, target):
+    if target == "GLOBAL":
+        return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes["Default"].format
+
+    if target == "OVERRIDE":
+        from ..core.controller import BakeController
+
+        baker = BakeController.active_baker(context)
+
+        if baker is None:
+            raise RuntimeError("No active Baker")
+
+        return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes[baker.baker].format
 
     raise ValueError(f"Unknown settings target: {target}")
 

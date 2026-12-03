@@ -7,6 +7,7 @@ import bpy
 from ..constant import ICON_INFO
 from ..core.controller import BakeController
 from ..presets.baking import UBK_PT_baking_presets_global
+from ..presets.output import UBK_PT_output_presets_global
 from ..presets.sampling import UBK_PT_sampling_presets_global
 from .panel import (
     UBK_PT_MainPanel,
@@ -124,8 +125,8 @@ class UBK_PT_GlobalBakerSettingsOutputPanel(UBK_UL_GlobalSettingsPanel, bpy.type
     bl_label = "Output"
     bl_options = {"DEFAULT_CLOSED"}
 
-    # def draw_header_preset(self, context):
-    #     UBK_PT_output_presets_global.draw_panel_header(self.layout)
+    def draw_header_preset(self, context):
+        UBK_PT_output_presets_global.draw_panel_header(self.layout)
 
     def draw(self, context):
         draw_global_output_settings(self, context, draw_output_settings)
