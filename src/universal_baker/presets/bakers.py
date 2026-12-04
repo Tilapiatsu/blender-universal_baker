@@ -5,14 +5,15 @@ import pprint
 
 import bpy
 from bl_ui.utils import PresetPanel
-from bpy.props import StringProperty, BoolProperty
+from bpy.props import BoolProperty, StringProperty
 from bpy.types import Menu, Operator, Panel
 
-from ..constant import PRESET_VERSION
+from ..constant import LOG, PRESET_VERSION
 
 PRESET_SUBDIR = "ubk/bakers"
 
 BAKER_PRESET_EXCLUDED_PROPERTIES = {
+    "uuid",
     "images",
     "accumulated_image",
     "accumulated_producer_uuid",
@@ -46,7 +47,7 @@ def serialize_property_group(data):
         if name in BAKER_PRESET_EXCLUDED_PROPERTIES:
             continue
 
-        if prop.is_readonly:
+        if prop.is_readonly and prop.type not in ["POINTER", "COLLECTION"]:
             continue
 
         if hasattr(prop, "options") and "SKIP_SAVE" in prop.options:
@@ -90,7 +91,7 @@ def restore_property_group(data, values):
         if prop is None:
             continue
 
-        if prop.is_readonly and name != "name":
+        if prop.is_readonly and name != "name" and prop.type not in ["POINTER", "COLLECTION"]:
             continue
 
         if hasattr(prop, "options") and "SKIP_SAVE" in prop.options:
@@ -100,7 +101,7 @@ def restore_property_group(data, values):
             try:
                 setattr(data, name, value)
             except (TypeError, ValueError, AttributeError):
-                print(f"[UBK] Could not restore property: {name}")
+                LOG.error(f"[UBK] Could not restore property: {name}", display_in_ui=True)
 
         elif prop.type == "POINTER":
             target = getattr(data, name)
