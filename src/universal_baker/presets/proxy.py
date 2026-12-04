@@ -33,6 +33,17 @@ def get_preset_settings(context, target):
     raise ValueError(f"Unknown settings target: {target}")
 
 
+def get_bakers(context):
+    from ..core.controller import BakeController
+
+    acive_bake_group = BakeController.active_bake_group(context)
+
+    if acive_bake_group is None:
+        raise RuntimeError("No active Bake Group")
+
+    return acive_bake_group.bakers
+
+
 def get_preset_format_settings(context, target):
     if target == "GLOBAL":
         return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes["Default"].format

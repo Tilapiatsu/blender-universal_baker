@@ -1,5 +1,6 @@
 from . import (
     baker,
+    bakers,
     baking,
     output,
     sampling,
@@ -7,6 +8,7 @@ from . import (
 
 modules = (
     baker,
+    bakers,
     baking,
     sampling,
     output,

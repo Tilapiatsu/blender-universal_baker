@@ -16,6 +16,7 @@ from universal_baker.constant import (
 )
 
 from ..core.controller import BakeController
+from ..presets.bakers import UBK_PT_bakers_presets
 
 
 # -------------------------------------------------------------------------
@@ -393,6 +394,9 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_idname = "UBK_PT_BakerPanel"
     bl_label = ""
     bl_parent_id = "UBK_PT_UniversalBakerPanel"
+
+    def draw_header_preset(self, _context):
+        UBK_PT_bakers_presets.draw_panel_header(self.layout)
 
     @classmethod
     def poll(cls, context) -> bool:

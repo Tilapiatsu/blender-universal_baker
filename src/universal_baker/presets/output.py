@@ -7,8 +7,6 @@ from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 from bpy.types import Menu, Operator, Panel
 
-from .proxy import PRESET_DEFINES
-
 
 @dataclass(slots=True)
 class OutputPreset:
