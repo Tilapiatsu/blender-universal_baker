@@ -23,6 +23,7 @@ def update_name(self, context):
     updating = True
 
     NAME_DICT_PACKER.pop(self.uuid, None)
+
     self.image_name = BakeController.get_unique_name(self.image_name, self.uuid, NAME_DICT_PACKER)
 
     updating = False
@@ -39,7 +40,7 @@ def get_source_bakers_items(self, context):
         return items
 
     for b in active_bake_group.bakers:
-        items.append((b.uuid, f"{b.image_name}", ""))
+        items.append((b.uuid, f"{b.name}", ""))
 
     return items
 

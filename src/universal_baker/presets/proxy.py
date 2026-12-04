@@ -20,7 +20,7 @@ def get_preset_settings(context, target):
     if target == "GLOBAL":
         return project.settings_bake
 
-    if target == "OVERRIDE":
+    if target == "BAKER":
         from ..core.controller import BakeController
 
         baker = BakeController.active_baker(context)
@@ -29,6 +29,16 @@ def get_preset_settings(context, target):
             raise RuntimeError("No active Baker")
 
         return baker.settings
+
+    if target == "PACKER":
+        from ..core.controller import BakeController
+
+        packer = BakeController.active_packer(context)
+
+        if packer is None:
+            raise RuntimeError("No active Baker")
+
+        return packer.settings
 
     raise ValueError(f"Unknown settings target: {target}")
 
@@ -48,7 +58,7 @@ def get_preset_format_settings(context, target):
     if target == "GLOBAL":
         return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes["Default"].format
 
-    if target == "OVERRIDE":
+    if target == "BAKER":
         from ..core.controller import BakeController
 
         baker = BakeController.active_baker(context)
@@ -56,7 +66,17 @@ def get_preset_format_settings(context, target):
         if baker is None:
             raise RuntimeError("No active Baker")
 
-        return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes[baker.baker].format
+        return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes[baker.name].format
+
+    if target == "PACKER":
+        from ..core.controller import BakeController
+
+        packer = BakeController.active_packer(context)
+
+        if packer is None:
+            raise RuntimeError("No active Baker")
+
+        return bpy.data.node_groups["UBK_INTERNAL_DO_NOT_TOUCH"].nodes[packer.name].format
 
     raise ValueError(f"Unknown settings target: {target}")
 

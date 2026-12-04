@@ -10,14 +10,14 @@ from bpy.types import Menu, Operator, Panel
 
 @dataclass(slots=True)
 class OutputPreset:
-    name: str
+    uuid: str
     node: bpy.types.CompositorNodeOutputFile
 
-    def __init__(self, name: str, node: bpy.types.CompositorNodeOutputFile) -> None:
-        self.name = name
+    def __init__(self, uuid: str, node: bpy.types.CompositorNodeOutputFile) -> None:
+        self.uuid = uuid
         self.node = node
-        node.name = name
-        node.label = name
+        node.name = uuid
+        node.label = uuid
         node.format.media_type = "IMAGE"
 
     @property
@@ -25,33 +25,41 @@ class OutputPreset:
         return self.node.format
 
 
-class UBK_PT_output_presets_global(PresetPanel, Panel):
+class UBK_PT_output_presets_base(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/output_settings"
+    preset_add_operator = "ubk.add_output_preset"
+
+
+class UBK_PT_output_presets_global(UBK_PT_output_presets_base):
     preset_operator = "ubk.execute_output_preset_global"
-    preset_add_operator = "ubk.add_output_preset"
 
 
-class UBK_PT_output_presets_override(PresetPanel, Panel):
-    bl_label = "UBK Presets"
-    preset_subdir = "ubk/output_settings"
-    preset_operator = "ubk.execute_output_preset_override"
-    preset_add_operator = "ubk.add_output_preset"
+class UBK_PT_output_presets_baker(UBK_PT_output_presets_base):
+    preset_operator = "ubk.execute_output_preset_baker"
+
+
+class UBK_PT_output_presets_packer(UBK_PT_output_presets_base):
+    preset_operator = "ubk.execute_output_preset_packer"
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
-class WM_MT_UBKOutputPresetsGlobal(Menu):
+class WM_MT_UBKOutputPresetsBase(Menu):
     bl_label = "Output Presets"
+    draw = Menu.draw_preset
+    preset_subdir = "ubk/output_settings"
+
+
+class WM_MT_UBKOutputPresetsGlobal(WM_MT_UBKOutputPresetsBase):
     preset_operator = "ubk.execute_output_preset_global"
-    draw = Menu.draw_preset
-    preset_subdir = "ubk/output_settings"
 
 
-class WM_MT_UBKOutputPresetsOverride(Menu):
-    bl_label = "Output Presets"
-    preset_operator = "ubk.execute_output_preset_override"
-    draw = Menu.draw_preset
-    preset_subdir = "ubk/output_settings"
+class WM_MT_UBKOutputPresetsBaker(WM_MT_UBKOutputPresetsBase):
+    preset_operator = "ubk.execute_output_preset_baker"
+
+
+class WM_MT_UBKOutputPresetsPacker(WM_MT_UBKOutputPresetsBase):
+    preset_operator = "ubk.execute_output_preset_packer"
 
 
 class AddUBKOutputPreset(AddPresetBase, Operator):
@@ -164,6 +172,7 @@ class AddUBKOutputPreset(AddPresetBase, Operator):
 
 
 class UBK_OT_execute_output_preset_base:
+    bl_label = "Apply Output Preset"
     filepath: bpy.props.StringProperty(subtype="FILE_PATH")
     menu_idname: bpy.props.StringProperty()
 
@@ -196,45 +205,54 @@ class UBK_OT_execute_output_preset_global(
     Operator,
 ):
     bl_idname = "ubk.execute_output_preset_global"
-    bl_label = "Apply Output Preset"
-
     target = "GLOBAL"
     preset_menu_idname = "WM_MT_UBKOutputPresetsGlobal"
 
 
-class UBK_OT_execute_output_preset_override(
+class UBK_OT_execute_output_preset_baker(
     UBK_OT_execute_output_preset_base,
     Operator,
 ):
-    bl_idname = "ubk.execute_output_preset_override"
-    bl_label = "Apply Output Preset"
-
-    target = "OVERRIDE"
-    preset_menu_idname = "WM_MT_UBKOutputPresetsOverride"
+    bl_idname = "ubk.execute_output_preset_baker"
+    target = "BAKER"
+    preset_menu_idname = "WM_MT_UBKOutputPresetsBaker"
 
 
-class AddUBKOutputPresetGlobal(
+class UBK_OT_execute_output_preset_packer(
     UBK_OT_execute_output_preset_base,
     Operator,
 ):
+    bl_idname = "ubk.execute_output_preset_packer"
+    target = "PACKER"
+    preset_menu_idname = "WM_MT_UBKOutputPresetsPacker"
+
+
+class AddUBKOutputPresetBase(
+    UBK_OT_execute_output_preset_base,
+    Operator,
+):
+    preset_subdir = "ubk/output_settings"
+
+
+class AddUBKOutputPresetGlobal(AddUBKOutputPresetBase):
     bl_idname = "ubk.add_output_preset_global"
     bl_label = "Add UBK Output Preset Global"
     preset_menu = "WM_MT_UBKOutputPresetsGlobal"
-
-    preset_subdir = "ubk/output_settings"
     target = "GLOBAL"
 
 
-class AddUBKOutputPresetOverride(
-    UBK_OT_execute_output_preset_base,
-    Operator,
-):
+class AddUBKOutputPresetBaker(AddUBKOutputPresetBase):
     bl_idname = "ubk.add_output_preset_override"
-    bl_label = "Add UBK Output Preset Override"
-    preset_menu = "WM_MT_UBKOutputPresetsOverride"
+    bl_label = "Add UBK Output Preset Baker"
+    preset_menu = "WM_MT_UBKOutputPresetsBaker"
+    target = "BAKER"
 
-    preset_subdir = "ubk/output_settings"
-    target = "OVERRIDE"
+
+class AddUBKOutputPresetPacker(AddUBKOutputPresetBase):
+    bl_idname = "ubk.add_output_preset_override"
+    bl_label = "Add UBK Output Preset Packer"
+    preset_menu = "WM_MT_UBKOutputPresetsPacker"
+    target = "PACKER"
 
 
 def panel_func_global(layout):
@@ -246,21 +264,25 @@ def panel_func_global(layout):
 
 def panel_func_override(layout):
     row = layout.row(align=True)
-    row.menu(WM_MT_UBKOutputPresetsOverride.__name__, text=WM_MT_UBKOutputPresetsOverride.bl_label)
+    row.menu(WM_MT_UBKOutputPresetsBaker.__name__, text=WM_MT_UBKOutputPresetsBaker.bl_label)
     row.operator(AddUBKOutputPreset.bl_idname, text="", icon="ADD").remove_active = False
     row.operator(AddUBKOutputPreset.bl_idname, text="", icon="REMOVE").remove_active = True
 
 
 classes = (
     UBK_OT_execute_output_preset_global,
-    UBK_OT_execute_output_preset_override,
+    UBK_OT_execute_output_preset_baker,
+    UBK_OT_execute_output_preset_packer,
     WM_MT_UBKOutputPresetsGlobal,
-    WM_MT_UBKOutputPresetsOverride,
+    WM_MT_UBKOutputPresetsBaker,
+    WM_MT_UBKOutputPresetsPacker,
     AddUBKOutputPreset,
     AddUBKOutputPresetGlobal,
-    AddUBKOutputPresetOverride,
+    AddUBKOutputPresetBaker,
+    AddUBKOutputPresetPacker,
     UBK_PT_output_presets_global,
-    UBK_PT_output_presets_override,
+    UBK_PT_output_presets_baker,
+    UBK_PT_output_presets_packer,
 )
 
 

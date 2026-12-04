@@ -40,7 +40,9 @@ def draw_global_output_settings(self, context, draw: Callable):
 def draw_output_settings(layout, settings, active_bake_group=None, draw_all=False, mode: str = "GLOBAL"):
     layout.use_property_split = True
     layout.use_property_decorate = False
-    internal_data = BakeController.get_output_node(settings.internal_name)
+    internal_data = BakeController.get_output_node(
+        settings.internal_name if settings.internal_name == "Default" else settings.uuid
+    )
     if internal_data is None:
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
     else:

@@ -8,33 +8,41 @@ from bpy.types import Menu, Operator, Panel
 from .proxy import PRESET_DEFINES
 
 
-class UBK_PT_sampling_presets_global(PresetPanel, Panel):
+class UBK_PT_sampling_presets_base(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/sampling_settings"
+    preset_add_operator = "ubk.add_sampling_preset"
+
+
+class UBK_PT_sampling_presets_global(UBK_PT_sampling_presets_base):
     preset_operator = "ubk.execute_sampling_preset_global"
-    preset_add_operator = "ubk.add_sampling_preset"
 
 
-class UBK_PT_sampling_presets_override(PresetPanel, Panel):
-    bl_label = "UBK Presets"
-    preset_subdir = "ubk/sampling_settings"
-    preset_operator = "ubk.execute_sampling_preset_override"
-    preset_add_operator = "ubk.add_sampling_preset"
+class UBK_PT_sampling_presets_baker(UBK_PT_sampling_presets_base):
+    preset_operator = "ubk.execute_sampling_preset_baker"
+
+
+class UBK_PT_sampling_presets_packer(UBK_PT_sampling_presets_base):
+    preset_operator = "ubk.execute_sampling_preset_packer"
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
-class WM_MT_UBKSamplingPresetsGlobal(Menu):
+class WM_MT_UBKSamplingPresetsBase(Menu):
     bl_label = "Sampling Presets"
+    draw = Menu.draw_preset
+    preset_subdir = "ubk/sampling_settings"
+
+
+class WM_MT_UBKSamplingPresetsGlobal(WM_MT_UBKSamplingPresetsBase):
     preset_operator = "ubk.execute_sampling_preset_global"
-    draw = Menu.draw_preset
-    preset_subdir = "ubk/sampling_settings"
 
 
-class WM_MT_UBKSamplingPresetsOverride(Menu):
-    bl_label = "Sampling Presets"
-    preset_operator = "ubk.execute_sampling_preset_override"
-    draw = Menu.draw_preset
-    preset_subdir = "ubk/sampling_settings"
+class WM_MT_UBKSamplingPresetsBaker(WM_MT_UBKSamplingPresetsBase):
+    preset_operator = "ubk.execute_sampling_preset_baker"
+
+
+class WM_MT_UBKSamplingPresetsPacker(WM_MT_UBKSamplingPresetsBase):
+    preset_operator = "ubk.execute_sampling_preset_packer"
 
 
 class AddUBKSamplingPreset(AddPresetBase, Operator):
@@ -109,6 +117,7 @@ class AddUBKSamplingPreset(AddPresetBase, Operator):
 
 
 class UBK_OT_execute_sampling_preset_base:
+    bl_label = "Apply Sampling Preset"
     filepath: bpy.props.StringProperty(subtype="FILE_PATH")
     menu_idname: bpy.props.StringProperty()
 
@@ -141,45 +150,57 @@ class UBK_OT_execute_sampling_preset_global(
     Operator,
 ):
     bl_idname = "ubk.execute_sampling_preset_global"
-    bl_label = "Apply Sampling Preset"
-
     target = "GLOBAL"
     preset_menu_idname = "WM_MT_UBKSamplingPresetsGlobal"
 
 
-class UBK_OT_execute_sampling_preset_override(
+class UBK_OT_execute_sampling_preset_baker(
     UBK_OT_execute_sampling_preset_base,
     Operator,
 ):
-    bl_idname = "ubk.execute_sampling_preset_override"
-    bl_label = "Apply Sampling Preset"
-
-    target = "OVERRIDE"
-    preset_menu_idname = "WM_MT_UBKSamplingPresetsOverride"
+    bl_idname = "ubk.execute_sampling_preset_baker"
+    target = "BAKER"
+    preset_menu_idname = "WM_MT_UBKSamplingPresetsBaker"
 
 
-class AddUBKSamplingPresetGlobal(
+class UBK_OT_execute_sampling_preset_packer(
     UBK_OT_execute_sampling_preset_base,
     Operator,
 ):
+    bl_idname = "ubk.execute_sampling_preset_packer"
+    target = "PACKER"
+    preset_menu_idname = "WM_MT_UBKSamplingPresetsPacker"
+
+
+class AddUBKSamplingPresetBase(
+    UBK_OT_execute_sampling_preset_base,
+    Operator,
+):
+    preset_subdir = "ubk/sampling_settings"
+
+
+class AddUBKSamplingPresetGlobal(AddUBKSamplingPresetBase):
     bl_idname = "ubk.add_sampling_preset_global"
     bl_label = "Add UBK Sampling Preset Global"
     preset_menu = "WM_MT_UBKSamplingPresetsGlobal"
 
-    preset_subdir = "ubk/sampling_settings"
     target = "GLOBAL"
 
 
-class AddUBKSamplingPresetOverride(
-    UBK_OT_execute_sampling_preset_base,
-    Operator,
-):
-    bl_idname = "ubk.add_sampling_preset_override"
-    bl_label = "Add UBK Sampling Preset Override"
-    preset_menu = "WM_MT_UBKSamplingPresetsOverride"
+class AddUBKSamplingPresetBaker(AddUBKSamplingPresetBase):
+    bl_idname = "ubk.add_sampling_preset_baker"
+    bl_label = "Add UBK Sampling Preset Baker"
+    preset_menu = "WM_MT_UBKSamplingPresetsBaker"
 
-    preset_subdir = "ubk/sampling_settings"
-    target = "OVERRIDE"
+    target = "BAKER"
+
+
+class AddUBKSamplingPresetPacker(AddUBKSamplingPresetBase):
+    bl_idname = "ubk.add_sampling_preset_packer"
+    bl_label = "Add UBK Sampling Preset Packer"
+    preset_menu = "WM_MT_UBKSamplingPresetsPacker"
+
+    target = "PACKER"
 
 
 def panel_func_global(layout):
@@ -191,21 +212,25 @@ def panel_func_global(layout):
 
 def panel_func_override(layout):
     row = layout.row(align=True)
-    row.menu(WM_MT_UBKSamplingPresetsOverride.__name__, text=WM_MT_UBKSamplingPresetsOverride.bl_label)
+    row.menu(WM_MT_UBKSamplingPresetsBaker.__name__, text=WM_MT_UBKSamplingPresetsBaker.bl_label)
     row.operator(AddUBKSamplingPreset.bl_idname, text="", icon="ADD").remove_active = False
     row.operator(AddUBKSamplingPreset.bl_idname, text="", icon="REMOVE").remove_active = True
 
 
 classes = (
     UBK_OT_execute_sampling_preset_global,
-    UBK_OT_execute_sampling_preset_override,
+    UBK_OT_execute_sampling_preset_baker,
+    UBK_OT_execute_sampling_preset_packer,
     WM_MT_UBKSamplingPresetsGlobal,
-    WM_MT_UBKSamplingPresetsOverride,
+    WM_MT_UBKSamplingPresetsBaker,
+    WM_MT_UBKSamplingPresetsPacker,
     AddUBKSamplingPreset,
     AddUBKSamplingPresetGlobal,
-    AddUBKSamplingPresetOverride,
+    AddUBKSamplingPresetBaker,
+    AddUBKSamplingPresetPacker,
     UBK_PT_sampling_presets_global,
-    UBK_PT_sampling_presets_override,
+    UBK_PT_sampling_presets_baker,
+    UBK_PT_sampling_presets_packer,
 )
 
 

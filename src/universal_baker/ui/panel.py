@@ -198,9 +198,11 @@ def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all
     layout.use_property_split = True
     layout.use_property_decorate = False
 
-    internal_data = BakeController.get_output_node(settings_bake.internal_name)
+    internal_data = BakeController.get_output_node(
+        settings_bake.internal_name if settings_bake.internal_name == "Default" else settings_bake.uuid
+    )
     if internal_data is None:
-        layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
+        layout.label(text="Add a Target object and a Baker first.", icon=ICON_INFO)
 
     else:
         layout.prop(settings_bake, "device")
@@ -219,9 +221,11 @@ def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_a
     layout.use_property_split = True
     layout.use_property_decorate = False
 
-    internal_data = BakeController.get_output_node(settings_bake.internal_name)
+    internal_data = BakeController.get_output_node(
+        settings_bake.internal_name if settings_bake.internal_name == "Default" else settings_bake.uuid
+    )
     if internal_data is None:
-        layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
+        layout.label(text="Add a Target object and a Baker first.", icon=ICON_INFO)
 
     else:
         layout.prop(settings_bake, "adaptive_sampling")

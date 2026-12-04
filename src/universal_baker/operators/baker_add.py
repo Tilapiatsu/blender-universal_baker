@@ -31,12 +31,6 @@ class UBK_OT_BakerAdd(UBK_OT_Base):
 
             return {"CANCELLED"}
 
-        project = BakeController.project(context)
-        BakeController.ensure_output_node(project.settings_bake.internal_name)
-
-        baker.settings.internal_name = f"{self.baker_id}"
-        BakeController.ensure_output_node(baker.settings.internal_name)
-
         self.info(f"Bake map '{self.baker_id}' added.")
 
         return {"FINISHED"}

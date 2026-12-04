@@ -8,33 +8,41 @@ from bpy.types import Menu, Operator, Panel
 from .proxy import PRESET_DEFINES
 
 
-class UBK_PT_baking_presets_global(PresetPanel, Panel):
+class UBK_PT_baking_presets_base(PresetPanel, Panel):
     bl_label = "UBK Presets"
     preset_subdir = "ubk/baking_settings"
+    preset_add_operator = "ubk.add_baking_preset"
+
+
+class UBK_PT_baking_presets_global(UBK_PT_baking_presets_base):
     preset_operator = "ubk.execute_baking_preset_global"
-    preset_add_operator = "ubk.add_baking_preset"
 
 
-class UBK_PT_baking_presets_override(PresetPanel, Panel):
-    bl_label = "UBK Presets"
-    preset_subdir = "ubk/baking_settings"
-    preset_operator = "ubk.execute_baking_preset_override"
-    preset_add_operator = "ubk.add_baking_preset"
+class UBK_PT_baking_presets_baker(UBK_PT_baking_presets_base):
+    preset_operator = "ubk.execute_baking_preset_baker"
+
+
+class UBK_PT_baking_presets_packer(UBK_PT_baking_presets_base):
+    preset_operator = "ubk.execute_baking_preset_baker"
 
 
 #  From https://sinestesia.co/blog/tutorials/using-blenders-presets-in-python/
-class WM_MT_UBKBakingPresetsGlobal(Menu):
+class WM_MT_UBKBakingPresetsBase(Menu):
     bl_label = "Baking Presets"
+    draw = Menu.draw_preset
+    preset_subdir = "ubk/baking_settings"
+
+
+class WM_MT_UBKBakingPresetsGlobal(WM_MT_UBKBakingPresetsBase):
     preset_operator = "ubk.execute_baking_preset_global"
-    draw = Menu.draw_preset
-    preset_subdir = "ubk/baking_settings"
 
 
-class WM_MT_UBKBakingPresetsOverride(Menu):
-    bl_label = "Baking Presets"
-    preset_operator = "ubk.execute_baking_preset_override"
-    draw = Menu.draw_preset
-    preset_subdir = "ubk/baking_settings"
+class WM_MT_UBKBakingPresetsBaker(WM_MT_UBKBakingPresetsBase):
+    preset_operator = "ubk.execute_baking_preset_baker"
+
+
+class WM_MT_UBKBakingPresetsPacker(WM_MT_UBKBakingPresetsBase):
+    preset_operator = "ubk.execute_baking_preset_packer"
 
 
 class AddUBKBakingPreset(AddPresetBase, Operator):
@@ -109,6 +117,7 @@ class AddUBKBakingPreset(AddPresetBase, Operator):
 
 
 class UBK_OT_execute_baking_preset_base:
+    bl_label = "Apply Baking Preset"
     filepath: bpy.props.StringProperty(subtype="FILE_PATH")
     menu_idname: bpy.props.StringProperty()
 
@@ -141,45 +150,60 @@ class UBK_OT_execute_baking_preset_global(
     Operator,
 ):
     bl_idname = "ubk.execute_baking_preset_global"
-    bl_label = "Apply Baking Preset"
 
     target = "GLOBAL"
     preset_menu_idname = "WM_MT_UBKBakingPresetsGlobal"
 
 
-class UBK_OT_execute_baking_preset_override(
+class UBK_OT_execute_baking_preset_baker(
     UBK_OT_execute_baking_preset_base,
     Operator,
 ):
-    bl_idname = "ubk.execute_baking_preset_override"
-    bl_label = "Apply Baking Preset"
+    bl_idname = "ubk.execute_baking_preset_baker"
 
-    target = "OVERRIDE"
-    preset_menu_idname = "WM_MT_UBKBakingPresetsOverride"
+    target = "BAKER"
+    preset_menu_idname = "WM_MT_UBKBakingPresetsBaker"
 
 
-class AddUBKBakingPresetGlobal(
+class UBK_OT_execute_baking_preset_packer(
     UBK_OT_execute_baking_preset_base,
     Operator,
 ):
+    bl_idname = "ubk.execute_baking_preset_packer"
+
+    target = "PACKER"
+    preset_menu_idname = "WM_MT_UBKBakingPresetsPacker"
+
+
+class AddUBKBakingPresetBase(
+    UBK_OT_execute_baking_preset_base,
+    Operator,
+):
+    preset_subdir = "ubk/baking_settings"
+
+
+class AddUBKBakingPresetGlobal(AddUBKBakingPresetBase):
     bl_idname = "ubk.add_baking_preset_global"
     bl_label = "Add UBK Baking Preset Global"
     preset_menu = "WM_MT_UBKBakingPresetsGlobal"
 
-    preset_subdir = "ubk/baking_settings"
     target = "GLOBAL"
 
 
-class AddUBKBakingPresetOverride(
-    UBK_OT_execute_baking_preset_base,
-    Operator,
-):
-    bl_idname = "ubk.add_baking_preset_override"
-    bl_label = "Add UBK Baking Preset Override"
-    preset_menu = "WM_MT_UBKBakingPresetsOverride"
+class AddUBKBakingPresetBaker(AddUBKBakingPresetBase):
+    bl_idname = "ubk.add_baking_preset_baker"
+    bl_label = "Add UBK Baking Preset Baker"
+    preset_menu = "WM_MT_UBKBakingPresetsBaker"
 
-    preset_subdir = "ubk/baking_settings"
-    target = "OVERRIDE"
+    target = "BAKER"
+
+
+class AddUBKBakingPresetPacker(AddUBKBakingPresetBase):
+    bl_idname = "ubk.add_baking_preset_packer"
+    bl_label = "Add UBK Baking Preset Packer"
+    preset_menu = "WM_MT_UBKBakingPresetsPacker"
+
+    target = "PACKER"
 
 
 def panel_func_global(layout):
@@ -191,21 +215,25 @@ def panel_func_global(layout):
 
 def panel_func_override(layout):
     row = layout.row(align=True)
-    row.menu(WM_MT_UBKBakingPresetsOverride.__name__, text=WM_MT_UBKBakingPresetsOverride.bl_label)
+    row.menu(WM_MT_UBKBakingPresetsBaker.__name__, text=WM_MT_UBKBakingPresetsBaker.bl_label)
     row.operator(AddUBKBakingPreset.bl_idname, text="", icon="ADD").remove_active = False
     row.operator(AddUBKBakingPreset.bl_idname, text="", icon="REMOVE").remove_active = True
 
 
 classes = (
     UBK_OT_execute_baking_preset_global,
-    UBK_OT_execute_baking_preset_override,
+    UBK_OT_execute_baking_preset_baker,
+    UBK_OT_execute_baking_preset_packer,
     WM_MT_UBKBakingPresetsGlobal,
-    WM_MT_UBKBakingPresetsOverride,
+    WM_MT_UBKBakingPresetsBaker,
+    WM_MT_UBKBakingPresetsPacker,
     AddUBKBakingPreset,
     AddUBKBakingPresetGlobal,
-    AddUBKBakingPresetOverride,
+    AddUBKBakingPresetBaker,
+    AddUBKBakingPresetPacker,
     UBK_PT_baking_presets_global,
-    UBK_PT_baking_presets_override,
+    UBK_PT_baking_presets_baker,
+    UBK_PT_baking_presets_packer,
 )
 
 
