@@ -38,6 +38,8 @@ def validate_baker_preset(data):
 def serialize_property_group(data):
     """Convert a Blender PropertyGroup into plain Python data."""
 
+    # TODO: Need to limit serialization of properties to the one necesary by the baker
+
     result = {}
 
     for prop in data.bl_rna.properties:
@@ -161,6 +163,14 @@ def restore_property_group(data, values):
                     restore_property_group(item, item_values)
 
 
+def ensure_definition() -> None:
+    from ..core.registry_baker import registry_baker
+    from ..core.registry_definition import registry_definition
+
+    for k in registry_baker:
+        registry_definition.get(k)
+
+
 def apply_baker_collection_preset(context, preset_data):
     from ..core.controller import BakeController
 
@@ -174,23 +184,22 @@ def apply_baker_collection_preset(context, preset_data):
     while len(bakers):
         bakers.remove(len(bakers) - 1)
 
+    # NOTE: Ensure Definition are loaded
+    ensure_definition()
+
     # --------------------------------------------------
     # Pass 1: Create all bakers
     # --------------------------------------------------
 
-    created_bakers = []
-
     for data in preset_data:
         baker = bakers.add()
         baker = BakeController.initialize_baker(context, baker, data["baker"])
-        created_bakers.append(baker)
 
     # --------------------------------------------------
     # Pass 2: Restore properties
     # --------------------------------------------------
-
-    for baker, baker_data in zip(created_bakers, preset_data):
-        restore_property_group(baker, baker_data)
+    for i, baker_data in enumerate(preset_data):
+        restore_property_group(group.bakers[i], baker_data)
 
     # Reset active baker index.
     group.active_baker_index = 0
