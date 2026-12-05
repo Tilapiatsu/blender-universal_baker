@@ -10,12 +10,26 @@ if TYPE_CHECKING:
 class BakerRegistry:
     def __init__(self):
         self._bakers: dict[str, BakerBase] = {}
+        self._enum_items = []
+
+    def _refresh_enum_items(self):
+        self._enum_items = [
+            (
+                baker.id,
+                baker.name,
+                baker.description,
+                baker.icon,
+                index,
+            )
+            for index, baker in enumerate(self._bakers.values())
+        ]
 
     def register(self, baker: BakerBase) -> None:
         if baker.id in self._bakers:
             raise ValueError(f"Baker '{baker.id}' already registered.")
 
         self._bakers[baker.id] = baker
+        self._refresh_enum_items()
 
     def unregister_custom(self, baker_id: str) -> None:
         bakers = []
@@ -24,10 +38,18 @@ class BakerRegistry:
                 bakers.append(baker)
 
         for baker in bakers:
-            self._bakers.pop(baker, None)
+            b = self._bakers.pop(baker, None)
+            if b is not None:
+                b.unregister_property_class()
+
+        self._refresh_enum_items()
 
     def unregister(self, baker_id: str) -> None:
-        self._bakers.pop(baker_id, None)
+        baker = self._bakers.pop(baker_id, None)
+        if baker is not None:
+            baker.unregister_property_class()
+
+        self._refresh_enum_items()
 
     def __getitem__(self, baker_id: str) -> BakerBase:
         return self._bakers[baker_id]
@@ -45,20 +67,7 @@ class BakerRegistry:
         return self._bakers.keys()
 
     def enum_items(self):
-        items = []
-
-        for baker in self._bakers.values():
-            items.append(
-                (
-                    baker.id,
-                    baker.name,
-                    baker.description,
-                    baker.icon,
-                    len(items),
-                )
-            )
-
-        return items
+        return self._enum_items
 
     def __iter__(self) -> Iterator[str]:
         return iter(self._bakers)

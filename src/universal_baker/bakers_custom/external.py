@@ -83,6 +83,7 @@ class ExternalBaker(BakerBase):
                 custom_baker.name = blend_file.stem.capitalize()
 
                 LOG.info(f"Registering External Baker : {baker_name}")
+                cls.register_property_class(custom_baker)
                 registry_baker.register(custom_baker)
 
                 registry_definition.register_custom_lazy(

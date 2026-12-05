@@ -82,7 +82,7 @@ class OutputContextResolver:
 
         image_name = "Image"
         if baker is not None:
-            image_name = baker.image_name
+            image_name = baker.name
         elif packer is not None:
             image_name = packer.image_name
 

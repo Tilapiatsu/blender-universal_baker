@@ -59,7 +59,7 @@ class UBK_BakeSettings(UBK_Settings):
     )
 
     noise_threshold: bpy.props.FloatProperty(
-        name="Noise Threashold",
+        name="Noise Threshold",
         default=0.01,
         min=0,
     )

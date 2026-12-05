@@ -53,7 +53,7 @@ class UBK_UL_BakerList(bpy.types.UIList):
             if pcoll is None:
                 row.prop(
                     item,
-                    "image_name",
+                    "name",
                     text="",
                     icon=baker.icon,
                     emboss=False,
@@ -61,7 +61,7 @@ class UBK_UL_BakerList(bpy.types.UIList):
             else:
                 row.prop(
                     item,
-                    "image_name",
+                    "name",
                     text="",
                     icon_value=pcoll[item.accumulated_image.name].icon_id,
                     emboss=False,

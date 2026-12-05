@@ -6,6 +6,9 @@ import bpy
 
 from ..constant import ICON_PACKER
 from ..core.controller import BakeController
+from ..presets.baking import UBK_PT_baking_presets_packer
+from ..presets.output import UBK_PT_output_presets_packer
+from ..presets.sampling import UBK_PT_sampling_presets_packer
 from .panel import UBK_PT_MainPanel, bake_group_needed, packer_needed
 from .panel_settings_output import (
     draw_output_settings,
@@ -120,9 +123,7 @@ class UBK_UL_PackerSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
 
         col1.ui_units_x = 1.5
         col1.alignment = "LEFT"
-        col2.alignment = "RIGHT"
         col3.ui_units_x = 3
-        col3.alignment = "RIGHT"
 
         col1.prop(red, "enabled", text="R", toggle=1)
         col1.prop(green, "enabled", text="G", toggle=1)
@@ -155,6 +156,9 @@ class UBK_UL_PackerSettingsOutputPanel(UBK_PT_MainPanel, bpy.types.Panel):
     def poll(cls, context):
         return BakeController.active_packer(context) is not None
 
+    def draw_header_preset(self, _context):
+        UBK_PT_output_presets_packer.draw_panel_header(self.layout)
+
     @packer_needed
     def draw(self, context):
         layout = self.layout
@@ -165,7 +169,12 @@ class UBK_UL_PackerSettingsOutputPanel(UBK_PT_MainPanel, bpy.types.Panel):
         active_packer = BakeController.active_packer(context)
         assert active_packer is not None
 
-        layout.prop(active_packer, "override_settings", toggle=1)
+        layout.prop(
+            active_packer,
+            "override_settings",
+            toggle=1,
+            icon="DECORATE_UNLOCKED" if active_packer.override_settings else "DECORATE_LOCKED",
+        )
         if active_packer.override_settings:
             box.label(text=f"{active_packer.image_name} settings")
         else:

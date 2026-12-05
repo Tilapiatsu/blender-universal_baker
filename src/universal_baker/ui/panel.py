@@ -16,6 +16,7 @@ from universal_baker.constant import (
 )
 
 from ..core.controller import BakeController
+from ..presets.bakers import UBK_PT_bakers_presets
 
 
 # -------------------------------------------------------------------------
@@ -180,10 +181,10 @@ def draw_baker_settings(self, layout, context):
     active_baker = BakeController.active_baker(context)
     assert active_baker is not None
 
-    box.prop(active_baker, "image_name")
+    box.prop(active_baker, "name")
     layout.prop(active_baker, "override_settings", toggle=1)
     if active_baker.override_settings:
-        box.label(text=f"{active_object.target.object.name}_{active_baker.image_name} settings")
+        box.label(text=f"{active_object.target.object.name}_{active_baker.name} settings")
     else:
         box.label(text="Inherited from Global Settings")
 
@@ -193,13 +194,16 @@ def draw_baker_settings(self, layout, context):
 # -------------------------------------------------------------------------
 
 
-def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
+def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all=False, mode="GLOBAL"):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
-    internal_data = BakeController.get_output_node(settings_bake.internal_name)
+    internal_data = BakeController.get_output_node(
+        settings_bake.internal_name if settings_bake.internal_name == "Default" else settings_bake.uuid
+    )
     if internal_data is None:
-        layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
+        layout.label(text="Add a Target object and a Baker first.", icon=ICON_INFO)
+
     else:
         layout.prop(settings_bake, "device")
         if draw_all or active_bake_group is not None and active_bake_group.bake_target == "IMAGE_TEXTURES":
@@ -213,13 +217,16 @@ def draw_baking_settings(layout, settings_bake, active_bake_group=None, draw_all
 # -------------------------------------------------------------------------
 
 
-def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_all=False):
+def draw_sampling_settings(layout, settings_bake, active_bake_group=None, draw_all=False, mode: str = "GLOBAL"):
     layout.use_property_split = True
     layout.use_property_decorate = False
 
-    internal_data = BakeController.get_output_node(settings_bake.internal_name)
+    internal_data = BakeController.get_output_node(
+        settings_bake.internal_name if settings_bake.internal_name == "Default" else settings_bake.uuid
+    )
     if internal_data is None:
-        layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
+        layout.label(text="Add a Target object and a Baker first.", icon=ICON_INFO)
+
     else:
         layout.prop(settings_bake, "adaptive_sampling")
         if settings_bake.adaptive_sampling:
@@ -392,6 +399,9 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
     bl_label = ""
     bl_parent_id = "UBK_PT_UniversalBakerPanel"
 
+    def draw_header_preset(self, _context):
+        UBK_PT_bakers_presets.draw_panel_header(self.layout)
+
     @classmethod
     def poll(cls, context) -> bool:
         project = BakeController.project(context)
@@ -442,7 +452,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
             column.prop(
                 project.visualization,
                 "enabled_preview",
-                text=f"Preview {baker.image_name}" if baker.previewable else "This Baker Cannot Be previewed",
+                text=f"Preview {baker.name}" if baker.previewable else "This Baker Cannot Be previewed",
                 toggle=1,
                 icon=ICON_PREVIEW_ENABLE if project.visualization.enabled_preview else ICON_PREVIEW,
             )

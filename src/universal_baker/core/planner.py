@@ -222,7 +222,7 @@ class ExecutionPlanner:
                     baker_producer = registry_baker[baker.baker]
 
                     task = BakeTask(
-                        name=baker.image_name,
+                        name=baker.name,
                         scope=LOG.scope(f"Baking {obj.object.name}", ui_channel="bake", parent=job.scope),
                         bake_group_uuid=group.uuid,
                         uuid=str(uuid4()),
@@ -236,7 +236,7 @@ class ExecutionPlanner:
                         bg_objects=bg_objects,
                         producer=baker_producer,
                         settings=settings,
-                        image_name=baker.image_name,
+                        image_name=baker.name,
                         has_multiple_targets=has_multiple_targets,
                         uv_layer=obj.uv_layer if is_image_target else None,
                         uv_layout=uv_layout,
@@ -282,8 +282,8 @@ class ExecutionPlanner:
                 accumulator_producer = registry_accumulator[registry_baker[baker.baker].accumulator_id]
 
                 task = AccumulateTask(
-                    name=baker.image_name,
-                    scope=LOG.scope(f"Accumulate {baker.image_name}", ui_channel="accumulate", parent=job.scope),
+                    name=baker.name,
+                    scope=LOG.scope(f"Accumulate {baker.name}", ui_channel="accumulate", parent=job.scope),
                     uuid=str(uuid4()),
                     enabled=True,
                     output_context=output_context,
@@ -292,7 +292,7 @@ class ExecutionPlanner:
                     baker_name=baker.baker,
                     baker_uuid=baker.uuid,
                     producer=accumulator_producer,
-                    image_name=baker.image_name,
+                    image_name=baker.name,
                     settings=settings_accumulator,
                     uv_layout=uv_layout,
                     result=TileSet(),

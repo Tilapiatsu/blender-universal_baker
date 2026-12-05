@@ -174,7 +174,26 @@ class BakeController:
         return name
 
     @classmethod
-    def add_baker(cls, context: bpy.types.Context, baker_id: str = "DIFFUSE"):
+    def initialize_baker(cls, context, baker, baker_id) -> UBK_Baker:
+        producer = registry_baker[baker_id]
+
+        baker.uuid = str(uuid4())
+        baker.baker = baker_id
+
+        project = cls.project(context)
+
+        cls.ensure_output_node(project.settings_bake.internal_name)
+        cls.ensure_output_node(baker.uuid)
+
+        baker.settings.internal_name = baker_id
+        baker.settings.uuid = baker.uuid
+
+        baker.previewable = producer.previewable
+
+        return baker
+
+    @classmethod
+    def add_baker(cls, context: bpy.types.Context, baker_id: str = "DIFFUSE") -> UBK_Baker | None:
         bake_group = cls.active_bake_group(context)
 
         if not bake_group:
@@ -185,13 +204,12 @@ class BakeController:
             return None
 
         baker = bake_group.bakers.add()
-        baker.baker = baker_id
-        baker.uuid = str(uuid4())
-        baker.image_name = cls.get_unique_name(producer.name.title(), baker.uuid, NAME_DICT_BAKER)
-        baker.previewable = producer.previewable
-        bake_group.active_baker_index = len(bake_group.bakers) - 1
 
-        # ProjectSynchronizer.synchronize_project(context.scene)
+        cls.initialize_baker(context, baker, baker_id)
+
+        baker.name = cls.get_unique_name(producer.name.title(), baker.uuid, NAME_DICT_BAKER)
+
+        bake_group.active_baker_index = len(bake_group.bakers) - 1
 
         return baker
 
@@ -206,6 +224,9 @@ class BakeController:
             return
 
         NAME_DICT_BAKER.pop(bake_group.bakers[bake_group.active_baker_index].uuid, None)
+
+        cls.remove_output_node(bake_group.bakers[bake_group.active_baker_index].uuid)
+
         BakerService.remove(bake_group, bake_group.active_baker_index)
 
         if len(bake_group.bakers) == 0:
@@ -319,6 +340,13 @@ class BakeController:
 
         packer = bake_group.packers.add()
         packer.uuid = str(uuid4())
+
+        project = cls.project(context)
+
+        cls.ensure_output_node(project.settings_bake.internal_name)
+        cls.ensure_output_node(packer.uuid)
+        packer.settings.internal_name = packer_id
+
         packer.image_name = cls.get_unique_name("Channel Packing", packer.uuid, NAME_DICT_PACKER)
         packer.packer = packer_id
         red = packer.mappings.add()
@@ -338,6 +366,8 @@ class BakeController:
 
         bake_group.active_packer_index = len(bake_group.packers) - 1
 
+        packer.settings.uuid = packer.uuid
+
         return packer
 
     @classmethod
@@ -352,6 +382,7 @@ class BakeController:
 
         NAME_DICT_PACKER.pop(bake_group.packers[bake_group.active_packer_index].uuid, None)
 
+        cls.remove_output_node(bake_group.packers[bake_group.active_packer_index].uuid)
         PackerService.remove(bake_group, bake_group.active_packer_index)
 
     # ---------------------------------------------------------
@@ -359,12 +390,16 @@ class BakeController:
     # ---------------------------------------------------------
 
     @classmethod
-    def ensure_output_node(cls, name: str):
-        InternalDataService.ensure_output_node(name)
+    def ensure_output_node(cls, uuid: str):
+        InternalDataService.ensure_output_node(uuid)
 
     @classmethod
-    def get_output_node(cls, name: str):
-        return InternalDataService.get_output_node(name)
+    def get_output_node(cls, uuid: str):
+        return InternalDataService.get_output_node(uuid)
+
+    @classmethod
+    def remove_output_node(cls, uuid: str):
+        return InternalDataService.remove_output_node(uuid)
 
     # ---------------------------------------------------------
     # Validation

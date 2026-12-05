@@ -1,7 +1,7 @@
 import bpy
 
 from ..constant import INTERNAL_DATA_NAME
-from ..presets.output_preset import OutputPreset
+from ..presets.output import OutputPreset
 
 
 class InternalDataService:
@@ -23,32 +23,32 @@ class InternalDataService:
         return tree
 
     @classmethod
-    def get_output_node(cls, name) -> bpy.types.Node:
+    def get_output_node(cls, uuid) -> bpy.types.Node:
         tree = cls.get_tree()
-        return tree.nodes.get(name)
+        return tree.nodes.get(uuid)
 
     @classmethod
-    def create_output_node(cls, name) -> OutputPreset:
+    def create_output_node(cls, uuid) -> OutputPreset:
         tree = cls.get_tree()
 
         node = tree.nodes.new("CompositorNodeOutputFile")
-        preset = OutputPreset(name, node)
+        preset = OutputPreset(uuid, node)
 
         return preset
 
     @classmethod
-    def ensure_output_node(cls, name) -> bpy.types.Node:
-        node = cls.get_output_node(name)
+    def ensure_output_node(cls, uuid) -> bpy.types.Node:
+        node = cls.get_output_node(uuid)
 
         if node is None:
-            node = cls.create_output_node(name)
+            node = cls.create_output_node(uuid)
 
         return node
 
     @classmethod
-    def remove_output_node(cls, name):
+    def remove_output_node(cls, uuid):
         tree = cls.get_tree()
-        node = tree.nodes.get(name)
+        node = tree.nodes.get(uuid)
 
         if node is not None:
             tree.nodes.remove(node)

@@ -16,14 +16,14 @@ class UBK_OT_PackerAdd(UBK_OT_Base):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        pack = BakeController.add_packer(context)
+        packer = BakeController.add_packer(context)
 
-        if not pack:
+        if not packer:
             self.report({"WARNING"}, "No packer item were added.")
 
             return {"CANCELLED"}
 
-        self.report({"INFO"}, f"Added {pack.name} packer Item.")
+        self.report({"INFO"}, f"Added {packer.name} packer Item.")
 
         return {"FINISHED"}
 

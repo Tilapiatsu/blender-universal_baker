@@ -226,7 +226,6 @@ class CageVisualizationRuntime:
             ParameterApplier.apply(definition_skew, snapshot, context)
 
             if projection_target is not None:
-                print("update projection target")
                 parameter_context = ParameterContext(
                     object=projection_target,
                     scene=bpy.context.scene,

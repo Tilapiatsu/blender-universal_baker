@@ -30,11 +30,17 @@ if TYPE_CHECKING:
     from ..runtime.task import Task
 
 LOG_SCOPE = "Baking"
+REGISTERED_BAKER_PROPERTY_CLASSES = {}
 
 
 def update_baker_property(self, context):
     # TODO: Need to optimize, and make sure only the modified property is updated -> Currently all the properties are
     # updated when one properties is modified
+
+    from ..properties.update_guard import updates_suspended
+
+    if updates_suspended():
+        return
 
     from ..core.registry_definition import registry_definition
 
@@ -319,4 +325,30 @@ class BakerBase(ABC):
 
         from ..parameters_definition.baker_settings import UBK_BakerSettings
 
-        UBK_BakerSettings.__annotations__[self.settings_name] = bpy.props.PointerProperty(type=c)
+        setattr(
+            UBK_BakerSettings,
+            self.settings_name,
+            bpy.props.PointerProperty(type=c),
+        )
+
+        REGISTERED_BAKER_PROPERTY_CLASSES[self.id] = {
+            "class": c,
+            "property_name": self.settings_name,
+        }
+
+    def unregister_property_class(self):
+        from bpy.utils import unregister_class
+
+        from ..parameters_definition.baker_settings import UBK_BakerSettings
+
+        entry = REGISTERED_BAKER_PROPERTY_CLASSES.pop(self.id, None)
+        if entry is None:
+            return
+
+        property_name = entry["property_name"]
+        property_class = entry["class"]
+
+        if hasattr(UBK_BakerSettings, property_name):
+            delattr(UBK_BakerSettings, property_name)
+
+        unregister_class(property_class)

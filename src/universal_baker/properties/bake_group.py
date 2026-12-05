@@ -4,10 +4,10 @@ import bpy
 from bpy.props import (
     BoolProperty,
     CollectionProperty,
+    EnumProperty,
     IntProperty,
     PointerProperty,
     StringProperty,
-    EnumProperty,
 )
 from bpy.types import PropertyGroup
 
@@ -29,6 +29,11 @@ updating = False
 
 
 def update_name(self, context):
+    from .update_guard import updates_suspended
+
+    if updates_suspended():
+        return
+
     # ISSUE: Need to rename Artifacts when renaming baker Group ?
     from ..core.controller import BakeController
 

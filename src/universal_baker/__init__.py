@@ -25,6 +25,7 @@ from . import (
     packers,
     parameters_definition,
     preferences,
+    presets,
     properties,
     ui,
 )
@@ -37,12 +38,13 @@ from .logger.blender import (
 
 modules = (
     preferences,
+    presets,
     output,
     ui,
     operators,
+    parameters_definition,
     bakers,
     bakers_custom,
-    parameters_definition,
     properties,
     executors,
     compositors,

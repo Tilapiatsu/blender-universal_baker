@@ -6,6 +6,9 @@ import bpy
 
 from ..constant import ICON_INFO
 from ..core.controller import BakeController
+from ..presets.baking import UBK_PT_baking_presets_global
+from ..presets.output import UBK_PT_output_presets_global
+from ..presets.sampling import UBK_PT_sampling_presets_global
 from .panel import (
     UBK_PT_MainPanel,
     draw_baking_settings,
@@ -26,7 +29,7 @@ def draw_global_output_settings(self, context, draw: Callable):
 
     settings_bake = project.settings_bake
 
-    draw(layout, settings_bake, draw_all=True)
+    draw(layout, settings_bake, draw_all=True, mode="GLOBAL")
 
 
 # -------------------------------------------------------------------------
@@ -34,10 +37,12 @@ def draw_global_output_settings(self, context, draw: Callable):
 # -------------------------------------------------------------------------
 
 
-def draw_output_settings(layout, settings, active_bake_group=None, draw_all=False):
+def draw_output_settings(layout, settings, active_bake_group=None, draw_all=False, mode: str = "GLOBAL"):
     layout.use_property_split = True
     layout.use_property_decorate = False
-    internal_data = BakeController.get_output_node(settings.internal_name)
+    internal_data = BakeController.get_output_node(
+        settings.internal_name if settings.internal_name == "Default" else settings.uuid
+    )
     if internal_data is None:
         layout.label(text="Add a Target object and a Map first.", icon=ICON_INFO)
     else:
@@ -122,6 +127,9 @@ class UBK_PT_GlobalBakerSettingsOutputPanel(UBK_UL_GlobalSettingsPanel, bpy.type
     bl_label = "Output"
     bl_options = {"DEFAULT_CLOSED"}
 
+    def draw_header_preset(self, context):
+        UBK_PT_output_presets_global.draw_panel_header(self.layout)
+
     def draw(self, context):
         draw_global_output_settings(self, context, draw_output_settings)
 
@@ -136,6 +144,9 @@ class UBK_PT_GlobalBakerSettingsBakingPanel(UBK_UL_GlobalSettingsPanel, bpy.type
     bl_label = "Baking"
     bl_options = {"DEFAULT_CLOSED"}
 
+    def draw_header_preset(self, context):
+        UBK_PT_baking_presets_global.draw_panel_header(self.layout)
+
     def draw(self, context):
         draw_global_output_settings(self, context, draw_baking_settings)
 
@@ -149,6 +160,9 @@ class UBK_PT_GlobalBakerSettingsSamplingPanel(UBK_UL_GlobalSettingsPanel, bpy.ty
     bl_parent_id = "UBK_PT_global_settings_baker_panel"
     bl_label = "Sampling"
     bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header_preset(self, context):
+        UBK_PT_sampling_presets_global.draw_panel_header(self.layout)
 
     def draw(self, context):
         draw_global_output_settings(self, context, draw_sampling_settings)

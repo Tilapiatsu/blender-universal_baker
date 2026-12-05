@@ -6,6 +6,11 @@ from ..enum.visualization import BakeVisualizationMode
 
 
 def parameter_updated(self, context):
+    from .update_guard import updates_suspended
+
+    if updates_suspended():
+        return
+
     from ..runtime.runtime_manager import RuntimeManager
 
     runtime = RuntimeManager.get(context.scene).bake_visualization
