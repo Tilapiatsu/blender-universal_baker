@@ -41,6 +41,37 @@ if TYPE_CHECKING:
 
 LOG_SCOPE = "Cage Visualization"
 TEMP_COLLECTION_NAME = "UBK_CAGE_VISUALIZATION"
+_disable_pending = False
+
+
+def _deferred_disable():
+    global _disable_pending
+    _disable_pending = False
+
+    runtime = CageVisualizationService._runtime
+    if runtime is None or not runtime.active:
+        return
+
+    cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
+
+    # The user (or _enter_mode) went back into a paint mode: nothing to do.
+    if cage is not None and cage.mode != "OBJECT":
+        return
+
+    try:
+        CageVisualizationService.disable()
+    except Exception as exc:
+        LOG.error(f"Failed to disable cage visualization: {exc}")
+
+    return  # run once
+
+
+def request_disable():
+    global _disable_pending
+    if _disable_pending:
+        return
+    _disable_pending = True
+    bpy.app.timers.register(_deferred_disable, first_interval=0.0)
 
 
 def _refreshing_dec(func):
@@ -221,13 +252,7 @@ def exit_weight_paint_callback(obj, mode):
         safe_obj = getattr(obj, mode)
 
         if safe_obj == "OBJECT":
-            # ISSUE: Crash when exit weight paint in bake preview mode
-            # CageVisualizationService.disable_bake_preview()
-            CageVisualizationService.disable()
-
-            set_bake_preview(False)
-            set_edit_cage(False)
-            set_edit_skew(False)
+            request_disable()
 
     except ReferenceError:
         return
