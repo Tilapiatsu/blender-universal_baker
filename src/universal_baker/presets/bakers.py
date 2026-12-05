@@ -124,7 +124,6 @@ def restore_property_group(data, values):
 
             elif prop.type == "POINTER":
                 try:
-                    # ISSUE : Crash
                     target = getattr(data, name)
                 except Exception:
                     import traceback

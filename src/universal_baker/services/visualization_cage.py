@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 import shutil
 import tempfile
 import time
@@ -9,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import bpy
 import gpu
+import numpy as np
 from gpu_extras.batch import batch_for_shader
 from mathutils import Color
 
@@ -91,9 +91,10 @@ def set_bake_preview(value: bool):
 
 
 def update_cage_color(self, context):
-    if CageVisualizationService._runtime is None or not CageVisualizationService._runtime.active:
-        return
-    CageVisualizationService._refresh_cage_color()
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
 
 
 @_refreshing_dec
@@ -1028,157 +1029,160 @@ class CageVisualizationService:
     # ---------------------------------------------------------
     # GPU
     # ---------------------------------------------------------
+    @classmethod
+    def _ensure_shaders(cls, runtime):
+        if runtime.surface_shader is None:
+            runtime.surface_shader = cls._build_surface_shader()  # your existing shader_info code
+        if runtime.wire_shader is None:
+            runtime.wire_shader = gpu.shader.from_builtin("UNIFORM_COLOR")
 
     @classmethod
-    def _create_gpu_resources(cls, cage: bpy.types.Object, uv_layer: str, skew_image: bpy.types.Image) -> None:
-        runtime = cls._ensure_runtime()
+    def _build_surface_shader(cls):
+        # Create the shader to draw the texture.
+        vert_out = gpu.types.GPUStageInterfaceInfo("cage_shader")
+        vert_out.smooth("VEC2", "uvInterp")
+        vert_out.smooth("VEC4", "v_color_skew")
+        vert_out.smooth("VEC4", "v_color_corrected")
+        vert_out.smooth("VEC4", "v_color_error")
 
-        # Release the previous batches first.
+        shader_info = gpu.types.GPUShaderCreateInfo()
+        shader_info.push_constant("MAT4", "viewProjectionMatrix")
+        shader_info.push_constant("VEC4", "color_skew")
+        shader_info.push_constant("VEC4", "color_corrected")
+        shader_info.push_constant("VEC2", "atlas_resolution")
+        shader_info.push_constant("VEC2", "lookup_resolution")
+
+        shader_info.sampler(0, "FLOAT_2D", "skew_image")
+        shader_info.sampler(1, "FLOAT_2D", "udim_lookup")
+        shader_info.vertex_in(0, "VEC3", "position")
+        shader_info.vertex_in(1, "VEC2", "uv")
+        shader_info.vertex_out(vert_out)
+        shader_info.fragment_out(0, "VEC4", "FragColor")
+
+        shader_info.vertex_source(
+            """void main(){  
+                uvInterp = uv;  
+                v_color_skew = color_skew;
+                v_color_corrected = color_corrected;
+                gl_Position = viewProjectionMatrix * vec4(position, 1.0);
+            }"""
+        )
+
+        shader_info.fragment_source(
+            """void main(){  
+                vec2 tile_coord = floor(uvInterp);
+                vec2 local_uv = fract(uvInterp);
+
+                float skew_value = 0.0;
+
+                // Check original UDIM coordinates.
+                if (
+                    tile_coord.x >= 0.0 &&
+                    tile_coord.x < 10.0 &&
+                    tile_coord.y >= 0.0 &&
+                    tile_coord.y < lookup_resolution.y
+                )
+                {
+                    // Sample the center of the corresponding lookup texel.
+                    vec2 lookup_uv = (
+                        tile_coord + vec2(0.5)
+                    ) / lookup_resolution;
+
+                    vec4 tile_info = texture(
+                        udim_lookup,
+                        lookup_uv
+                    );
+
+                    // Missing tiles have zero width and height.
+                    if (tile_info.z > 0.0 && tile_info.w > 0.0)
+                    {
+                        vec2 tile_origin = tile_info.xy;
+                        vec2 tile_size = tile_info.zw;
+
+                        // Clamp inside the individual tile.
+                        vec2 half_texel = 0.5 / tile_size;
+
+                        local_uv = clamp(
+                            local_uv,
+                            half_texel,
+                            vec2(1.0) - half_texel
+                        );
+
+                        // Convert local tile UV to atlas UV.
+                        vec2 atlas_uv = (
+                            tile_origin + local_uv * tile_size
+                        ) / atlas_resolution;
+
+                        skew_value = texture(
+                            skew_image,
+                            atlas_uv
+                        ).r;
+                    }
+                }
+
+                FragColor = mix(
+                    v_color_skew,
+                    v_color_corrected,
+                    skew_value
+                );
+            }"""
+        )
+
+        return gpu.shader.create_from_info(shader_info)
+
+    @classmethod
+    def _create_gpu_resources(cls, cage, uv_layer, skew_image):
+        runtime = cls._ensure_runtime()
         cls._release_gpu_batches()
+        cls._ensure_shaders(runtime)
 
         depsgraph = bpy.context.evaluated_depsgraph_get()
         evaluated_cage = cage.evaluated_get(depsgraph)
-
-        evaluated_mesh = None
-
+        mesh = None
         try:
-            evaluated_mesh = evaluated_cage.to_mesh()
-
-            if evaluated_mesh is None:
+            mesh = evaluated_cage.to_mesh()
+            if mesh is None:
                 return
+            mesh.calc_loop_triangles()
 
-            evaluated_mesh.calc_loop_triangles()
+            n_verts, n_loops = len(mesh.vertices), len(mesh.loops)
+            n_tris, n_edges = len(mesh.loop_triangles), len(mesh.edges)
 
-            # Create the shader to draw the texture.
-            vert_out = gpu.types.GPUStageInterfaceInfo("cage_shader")
-            vert_out.smooth("VEC2", "uvInterp")
-            vert_out.smooth("VEC4", "v_color_skew")
-            vert_out.smooth("VEC4", "v_color_corrected")
-            vert_out.smooth("VEC4", "v_color_error")
+            co = np.empty(n_verts * 3, dtype=np.float32)
+            mesh.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3)
 
-            shader_info = gpu.types.GPUShaderCreateInfo()
-            shader_info.push_constant("MAT4", "viewProjectionMatrix")
-            shader_info.push_constant("VEC4", "color_skew")
-            shader_info.push_constant("VEC4", "color_corrected")
-            shader_info.push_constant("VEC2", "atlas_resolution")
-            shader_info.push_constant("VEC2", "lookup_resolution")
+            loop_vert = np.empty(n_loops, dtype=np.int32)
+            mesh.loops.foreach_get("vertex_index", loop_vert)
 
-            shader_info.sampler(0, "FLOAT_2D", "skew_image")
-            shader_info.sampler(1, "FLOAT_2D", "udim_lookup")
-            shader_info.vertex_in(0, "VEC3", "position")
-            shader_info.vertex_in(1, "VEC2", "uv")
-            shader_info.vertex_out(vert_out)
-            shader_info.fragment_out(0, "VEC4", "FragColor")
+            uv = np.empty(n_loops * 2, dtype=np.float32)
+            mesh.uv_layers[uv_layer].uv.foreach_get("vector", uv)
+            uv = uv.reshape(-1, 2)
 
-            shader_info.vertex_source(
-                """void main(){  
-                    uvInterp = uv;  
-                    v_color_skew = color_skew;
-                    v_color_corrected = color_corrected;
-                    gl_Position = viewProjectionMatrix * vec4(position, 1.0);
-                }"""
-            )
+            tri_loops = np.empty(n_tris * 3, dtype=np.uint32)
+            mesh.loop_triangles.foreach_get("loops", tri_loops)
 
-            shader_info.fragment_source(
-                """void main(){  
-                    vec2 tile_coord = floor(uvInterp);
-                    vec2 local_uv = fract(uvInterp);
+            edges = np.empty(n_edges * 2, dtype=np.uint32)
+            mesh.edges.foreach_get("vertices", edges)
 
-                    float skew_value = 0.0;
-
-                    // Check original UDIM coordinates.
-                    if (
-                        tile_coord.x >= 0.0 &&
-                        tile_coord.x < 10.0 &&
-                        tile_coord.y >= 0.0 &&
-                        tile_coord.y < lookup_resolution.y
-                    )
-                    {
-                        // Sample the center of the corresponding lookup texel.
-                        vec2 lookup_uv = (
-                            tile_coord + vec2(0.5)
-                        ) / lookup_resolution;
-
-                        vec4 tile_info = texture(
-                            udim_lookup,
-                            lookup_uv
-                        );
-
-                        // Missing tiles have zero width and height.
-                        if (tile_info.z > 0.0 && tile_info.w > 0.0)
-                        {
-                            vec2 tile_origin = tile_info.xy;
-                            vec2 tile_size = tile_info.zw;
-
-                            // Clamp inside the individual tile.
-                            vec2 half_texel = 0.5 / tile_size;
-
-                            local_uv = clamp(
-                                local_uv,
-                                half_texel,
-                                vec2(1.0) - half_texel
-                            );
-
-                            // Convert local tile UV to atlas UV.
-                            vec2 atlas_uv = (
-                                tile_origin + local_uv * tile_size
-                            ) / atlas_resolution;
-
-                            skew_value = texture(
-                                skew_image,
-                                atlas_uv
-                            ).r;
-                        }
-                    }
-
-                    FragColor = mix(
-                        v_color_skew,
-                        v_color_corrected,
-                        skew_value
-                    );
-                }"""
-            )
-
-            runtime.surface_shader = gpu.shader.create_from_info(shader_info)
-
-            del vert_out
-            del shader_info
-
-            runtime.wire_shader = gpu.shader.from_builtin("UNIFORM_COLOR")
-
-            surface_positions = []
-            surface_colors = []
-            surface_uvs = []
-
-            for triangle in evaluated_mesh.loop_triangles:
-                for loop_index in triangle.loops:
-                    loop = evaluated_mesh.loops[loop_index]
-                    surface_positions.append(evaluated_mesh.vertices[loop.vertex_index].co)
-                    surface_uvs.append(evaluated_mesh.uv_layers[uv_layer].data[loop_index].uv)
-                    surface_colors.append(cls.surface_color_skew())
-
+            # One vertex per loop (position + uv), triangles are just indices.
             runtime.surface_batch = batch_for_shader(
                 runtime.surface_shader,
                 "TRIS",
-                {
-                    "position": surface_positions,
-                    "uv": surface_uvs,
-                },
+                {"position": np.ascontiguousarray(co[loop_vert]), "uv": uv},
+                indices=tri_loops.reshape(-1, 3),
             )
-            wire_positions = []
-
-            for edge in evaluated_mesh.edges:
-                wire_positions.append(evaluated_mesh.vertices[edge.vertices[0]].co[:])
-                wire_positions.append(evaluated_mesh.vertices[edge.vertices[1]].co[:])
-
-            runtime.wire_batch = batch_for_shader(runtime.wire_shader, "LINES", {"pos": wire_positions})
-
+            # Wire shares the plain vertex positions.
+            runtime.wire_batch = batch_for_shader(
+                runtime.wire_shader,
+                "LINES",
+                {"pos": co},
+                indices=edges.reshape(-1, 2),
+            )
             cls._update_skew_texture(runtime, skew_image)
-
         finally:
-            if evaluated_mesh is not None:
+            if mesh is not None:
                 evaluated_cage.to_mesh_clear()
-
         runtime.gpu_dirty = False
 
     @classmethod
@@ -1382,6 +1386,7 @@ class CageVisualizationService:
             gpu.state.depth_mask_set(True)
             gpu.state.depth_test_set("LESS_EQUAL")
             gpu.state.blend_set("NONE")
+            gpu.state.face_culling_set("NONE")
 
     @classmethod
     def _refresh_skew_texture(cls):
