@@ -35,7 +35,7 @@ def validate_baker_preset(data):
             raise ValueError(f"Invalid baker data at index {index}")
 
 
-def serialize_property_group(data):
+def serialize_property_group(data, baker_name: str, in_baker_settings: bool = False):
     """Convert a Blender PropertyGroup into plain Python data."""
 
     # TODO: Need to limit serialization of properties to the one necesary by the baker
@@ -74,17 +74,22 @@ def serialize_property_group(data):
             if isinstance(value, bpy.types.ID):
                 continue
 
+            if in_baker_settings and baker_name != name:
+                continue
             # Nested PropertyGroup.
-            result[name] = serialize_property_group(value)
+            if name == "baker_settings":
+                in_baker_settings = True
+
+            result[name] = serialize_property_group(value, baker_name, in_baker_settings)
 
         elif prop.type == "COLLECTION":
-            result[name] = [serialize_property_group(item) for item in value]
+            result[name] = [serialize_property_group(item, baker_name, in_baker_settings) for item in value]
 
     return result
 
 
 def serialize_baker_collection(bakers):
-    return [serialize_property_group(baker) for baker in bakers]
+    return [serialize_property_group(baker, f"{baker.baker.lower()}_settings") for baker in bakers]
 
 
 def restore_property_group(data, values):
