@@ -14,7 +14,17 @@ from .settings_bake import UBK_BakeSettings
 updating = False
 
 
+def set_updating(value: bool):
+    global updating
+    updating = value
+
+
 def update_image_name(self, context):
+    from .update_guard import updates_suspended
+
+    if updates_suspended():
+        return
+
     from ..core.controller import BakeController
     from ..output.output_tokens import get_variables
 

@@ -249,7 +249,7 @@ class AddUBKOutputPresetBaker(AddUBKOutputPresetBase):
 
 
 class AddUBKOutputPresetPacker(AddUBKOutputPresetBase):
-    bl_idname = "ubk.add_output_preset_override"
+    bl_idname = "ubk.add_output_preset_preset"
     bl_label = "Add UBK Output Preset Packer"
     preset_menu = "WM_MT_UBKOutputPresetsPacker"
     target = "PACKER"

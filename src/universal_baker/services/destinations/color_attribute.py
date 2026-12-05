@@ -44,8 +44,6 @@ class ColorAttributeBakeDestination(BakeDestination):
         name = resolve_color_attribute_name(bake_group, baker, ctx.scene)
         attribute = mesh.color_attributes.get(name)
 
-        print(name, attribute)
-
         expected_type = bake_group.color_attribute_type
         expected_domain = bake_group.color_attribute_domain
 

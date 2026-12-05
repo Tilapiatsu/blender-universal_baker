@@ -9,11 +9,14 @@ from bpy.props import BoolProperty, StringProperty
 from bpy.types import Menu, Operator, Panel
 
 from ..constant import LOG, PRESET_VERSION
+from ..properties.update_guard import suspend_updates
 
 PRESET_SUBDIR = "ubk/bakers"
 
 BAKER_PRESET_EXCLUDED_PROPERTIES = {
     "uuid",
+    "enabled",
+    "previewable",
     "images",
     "accumulated_image",
     "accumulated_producer_uuid",
@@ -85,53 +88,85 @@ def serialize_baker_collection(bakers):
 def restore_property_group(data, values):
     """Restore serialized values into a Blender PropertyGroup."""
 
-    for name, value in values.items():
-        prop = data.bl_rna.properties.get(name)
-
-        if prop is None:
-            continue
-
-        if prop.is_readonly and name != "name" and prop.type not in ["POINTER", "COLLECTION"]:
-            continue
-
-        if hasattr(prop, "options") and "SKIP_SAVE" in prop.options:
-            continue
-
-        if prop.type in {"BOOLEAN", "INT", "FLOAT", "STRING", "ENUM"}:
-            try:
-                setattr(data, name, value)
-            except (TypeError, ValueError, AttributeError):
-                LOG.error(f"[UBK] Could not restore property: {name}", display_in_ui=True)
-
-        elif prop.type == "POINTER":
-            target = getattr(data, name)
-
-            if target is None:
+    with suspend_updates():
+        for name, value in values.items():
+            if name in ["baker"]:
                 continue
 
-            if isinstance(target, bpy.types.ID):
+            prop = data.bl_rna.properties.get(name)
+
+            if prop is None:
                 continue
 
-            restore_property_group(target, value)
+            if prop.is_readonly and name != "name" and prop.type not in ["POINTER", "COLLECTION"]:
+                continue
 
-        elif prop.type == "COLLECTION":
-            collection = getattr(data, name)
+            if hasattr(prop, "options") and "SKIP_SAVE" in prop.options:
+                continue
 
-            # Remove existing items.
-            while len(collection):
-                collection.remove(len(collection) - 1)
+            if prop.type in {"BOOLEAN", "INT", "FLOAT", "STRING", "ENUM"}:
+                try:
+                    setattr(data, name, value)
+                except Exception:
+                    import traceback
 
-            # Recreate items.
-            for item_values in value:
-                item = collection.add()
-                restore_property_group(item, item_values)
+                    print("\n" + "=" * 80)
+                    print("FAILED TO RESTORE PROPERTY")
+                    print("Property group:", data.bl_rna.identifier)
+                    print("Property:", name)
+                    print("Property type:", prop.type)
+                    print("Value:", repr(value))
+                    print("Value type:", type(value))
+                    print(traceback.format_exc())
+                    print("=" * 80)
+
+                    raise
+
+            elif prop.type == "POINTER":
+                try:
+                    # ISSUE : Crash
+                    target = getattr(data, name)
+                except Exception:
+                    import traceback
+
+                    print("\n" + "=" * 80)
+                    print("FAILED TO RESTORE PROPERTY")
+                    print("Property group:", data.bl_rna.identifier)
+                    print("Property:", name)
+                    print("Property type:", prop.type)
+                    print("Value:", repr(value))
+                    print("Value type:", type(value))
+                    print(traceback.format_exc())
+                    print("=" * 80)
+
+                    raise
+
+                if target is None:
+                    continue
+
+                if isinstance(target, bpy.types.ID):
+                    continue
+
+                restore_property_group(target, value)
+
+            elif prop.type == "COLLECTION":
+                collection = getattr(data, name)
+
+                # Remove existing items.
+                while len(collection):
+                    collection.remove(len(collection) - 1)
+
+                # Recreate items.
+                for item_values in value:
+                    item = collection.add()
+                    restore_property_group(item, item_values)
 
 
 def apply_baker_collection_preset(context, preset_data):
+    from ..core.controller import BakeController
+
     project = context.scene.ubk_project
-
     group = project.bake_groups[project.active_bake_group_index]
-
     bakers = group.bakers
 
     validate_baker_preset(preset_data)
@@ -146,8 +181,10 @@ def apply_baker_collection_preset(context, preset_data):
 
     created_bakers = []
 
-    for _ in preset_data:
-        created_bakers.append(bakers.add())
+    for data in preset_data:
+        baker = bakers.add()
+        baker = BakeController.initialize_baker(context, baker, data["baker"])
+        created_bakers.append(baker)
 
     # --------------------------------------------------
     # Pass 2: Restore properties
@@ -228,25 +265,27 @@ class UBK_OT_add_bakers_preset(Operator):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
-        project = context.scene.ubk_project
+        if self.remove_name:
+            # TODO: need to support removing preset
+            pass
+        else:
+            project = context.scene.ubk_project
+            group = project.bake_groups[project.active_bake_group_index]
+            preset_data = serialize_baker_collection(group.bakers)
 
-        group = project.bake_groups[project.active_bake_group_index]
+            try:
+                save_baker_collection_preset(
+                    self.name,
+                    preset_data,
+                )
+            except (OSError, ValueError) as exc:
+                self.report({"ERROR"}, str(exc))
+                return {"CANCELLED"}
 
-        preset_data = serialize_baker_collection(group.bakers)
-
-        try:
-            save_baker_collection_preset(
-                self.name,
-                preset_data,
+            self.report(
+                {"INFO"},
+                f"Saved baker preset: {self.name}",
             )
-        except (OSError, ValueError) as exc:
-            self.report({"ERROR"}, str(exc))
-            return {"CANCELLED"}
-
-        self.report(
-            {"INFO"},
-            f"Saved baker preset: {self.name}",
-        )
 
         return {"FINISHED"}
 

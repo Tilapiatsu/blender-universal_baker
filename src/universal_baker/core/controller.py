@@ -174,7 +174,26 @@ class BakeController:
         return name
 
     @classmethod
-    def add_baker(cls, context: bpy.types.Context, baker_id: str = "DIFFUSE"):
+    def initialize_baker(cls, context, baker, baker_id) -> UBK_Baker:
+        producer = registry_baker[baker_id]
+
+        baker.uuid = str(uuid4())
+        baker.baker = baker_id
+
+        project = cls.project(context)
+
+        cls.ensure_output_node(project.settings_bake.internal_name)
+        cls.ensure_output_node(baker.uuid)
+
+        baker.settings.internal_name = baker_id
+        baker.settings.uuid = baker.uuid
+
+        baker.previewable = producer.previewable
+
+        return baker
+
+    @classmethod
+    def add_baker(cls, context: bpy.types.Context, baker_id: str = "DIFFUSE") -> UBK_Baker | None:
         bake_group = cls.active_bake_group(context)
 
         if not bake_group:
@@ -185,22 +204,12 @@ class BakeController:
             return None
 
         baker = bake_group.bakers.add()
-        baker.baker = baker_id
-        baker.uuid = str(uuid4())
 
-        project = cls.project(context)
-        cls.ensure_output_node(project.settings_bake.internal_name)
-
-        baker.settings.internal_name = f"{baker_id}"
-        cls.ensure_output_node(baker.uuid)
+        cls.initialize_baker(context, baker, baker_id)
 
         baker.name = cls.get_unique_name(producer.name.title(), baker.uuid, NAME_DICT_BAKER)
-        baker.previewable = producer.previewable
+
         bake_group.active_baker_index = len(bake_group.bakers) - 1
-
-        baker.settings.uuid = baker.uuid
-
-        # ProjectSynchronizer.synchronize_project(context.scene)
 
         return baker
 
