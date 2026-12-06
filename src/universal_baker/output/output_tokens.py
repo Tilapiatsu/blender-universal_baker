@@ -33,30 +33,37 @@ def register():
     registry_token.register(
         "bake_group",
         lambda variables: variables["bake_group"],
+        description="{bake_group} : Will be replaced by the name of the current bake group",
     )
     registry_token.register(
         "baker",
         lambda variables: variables["baker"].baker if variables["baker"].baker else "",
+        description="{baker} : Will be replaced by the name of the current baker type",
     )
     registry_token.register(
         "packer",
         lambda variables: variables["packer"].name if variables["packer"].name else "",
+        description="{packer} : Will be replaced by the name of the current packer",
     )
     registry_token.register(
         "image_name",
         lambda variables: variables["image_name"],
+        description="{image_name} : Will be replaced by the name of the current image name defined either in the baker or the packer",
     )
     registry_token.register(
         "scene",
         lambda variables: variables["scene"].name,
+        description="{scene} : Will be replaced by the name of the current scene",
     )
     registry_token.register(
         "blend",
         lambda variables: bpy.path.basename(bpy.data.filepath).split(".")[0],
+        description="{blend} : Will be replaced by the name of the current blend file",
     )
     registry_token.register(
         "extension",
         lambda variables: variables["extension"],
+        description="{extention} : Will be replaced by the name of the current file extension",
     )
 
 

@@ -1,14 +1,20 @@
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 
 class TransformRegistry:
-    _transforms = {}
+    _transforms: dict[str, Callable] = {}
+    _descriptions: dict[str, str] = {}
 
     @classmethod
-    def register(cls, name: str, callback: Callable):
+    def register(cls, name: str, callback: Callable, description: str | None = None):
         cls._transforms[name] = callback
+
+        if description is None:
+            return
+
+        cls._descriptions[name] = description
 
     @classmethod
     def apply(cls, value: str, transform: str):
@@ -21,6 +27,10 @@ class TransformRegistry:
 
     def __getitem__(self, transform: str) -> Callable:
         return self._transforms[transform]
+
+    @classmethod
+    def description(cls, name: str) -> str:
+        return cls._descriptions.get(name, "")
 
     def exists(self, token: str) -> bool:
         return token in self._transforms

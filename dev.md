@@ -21,7 +21,7 @@
 inputing 10% of the resulution for exemple
 - [ ] add ability to load a scene as background before baker ( usefull for AO )
 - [ ] add feature to apply background color per baker
-- [ ] add bake from multires ? For Normal, displacement
+- [X] add bake from multires ? For Normal, displacement
 - [X] Bake Skew Correction map
 - [ ] Bake Decal ?
 - [ ] Map Denoising ?
@@ -34,18 +34,18 @@ inputing 10% of the resulution for exemple
   - [/] Add progress bar : In 3D Viewport ? In the UI ? Both ?
 - [X] Every Adder ( Bake Group, Baker, Packer ) need to have a name collision prevention mechanism
 - [X] add check for target objects without UV -> Skip the mesh and raise a warning or block the execution of the bake ?
-- [ ] add dynamic description to get and explain the registered tokens and transforms for filename
+- [X] add dynamic description to get and explain the registered tokens and transforms for filename
 - [ ] add a debug option in the preference who allow to:
   - [ ] display uuid in the using
   - [ ] register the logger with debug severity
   - [ ] save UvOwnership mask to disk
-- [ ] Bake to Vertex Color
-  - [ ] Being able to bake to vertex color -> add a "bake target" enum [["Image", "Color Attribute"]]
-  - [ ] Adapt the planner to prevent creation of ownership task, accumulation map
+- [X] Bake to Vertex Color
+  - [X] Being able to bake to vertex color -> add a "bake target" enum [["Image", "Color Attribute"]]
+  - [X] Adapt the planner to prevent creation of ownership task, accumulation map
   - [ ] may need specific accumulation or packer based on bmesh color manipulation
-  - [ ] Adapt the display visualization to work in both cases
+  - [X] Adapt the display visualization to work in both cases
   - [ ] investigate how colorspace can be applied
-- [ ] Preset System
+- [X] Preset System
 - [ ] Bake external : Run another blender instance -> perform the bake -> import the result in current blender instance
 - [ ] Bake network : Investigate the use of [Flamenco](https://flamenco.blender.org/) ?
 - [ ] Create Feature to see normal map as normal in a shader

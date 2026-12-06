@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 from bpy.types import PropertyGroup
 
@@ -44,9 +46,9 @@ class UBK_Output(PropertyGroup):
     # -------------------------------------------------------------------------
 
     export_file: BoolProperty(name="Export File", default=True)
-    # TODO : add dynamic description to get and explain the registered tokens and transforms
-    output_path: StringProperty(name="Output Path", default="//baking", subtype="FILE_PATH")
-    filename_template: StringProperty(name="Filename", default="{bake_group}_{image_name}")
+    if TYPE_CHECKING:  # keeps IDE typing, no runtime effect
+        output_path: str
+        filename_template: str
 
 
 classes = (UBK_Output,)
@@ -55,6 +57,21 @@ classes = (UBK_Output,)
 def register():
     from bpy.utils import register_class
 
+    from ..output.output_description import filename_description, output_path_description
+
+    # NOTE: Adding dynamic description to the output tokens and transforms
+
+    UBK_Output.__annotations__["output_path"] = StringProperty(
+        name="Output Path",
+        default="//baking",
+        subtype="FILE_PATH",
+        description=output_path_description(),
+    )
+    UBK_Output.__annotations__["filename_template"] = StringProperty(
+        name="Filename",
+        default="{bake_group}_{image_name}",
+        description=filename_description(),
+    )
     for cls in classes:
         register_class(cls)
 
