@@ -227,6 +227,7 @@ class BakerBase(ABC):
 
             yield TaskProgress(1.0, f"Baking {ctx.target.name}")
 
+            self.composite(ctx)
             ctx.destination.finalize(ctx)
 
         finally:
@@ -256,6 +257,9 @@ class BakerBase(ABC):
         """Get Visibility."""
         l: list[VisibilityOverride] = []
         return l
+
+    def composite(self, ctx: BakeContext) -> None:
+        """Composite the final image"""
 
     def bake(self, ctx: BakeContext) -> None:
         """Execute the bake."""

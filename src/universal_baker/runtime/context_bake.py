@@ -7,8 +7,8 @@ import bpy
 
 if TYPE_CHECKING:
     from ..bakers.base import BakerBase
-    from .image_handle import ImageHandle
     from ..services.destinations.base import BakeDestination
+    from .image_handle import ImageHandle
     from .settings_output import OutputSettings
     from .task_bake import BakeTask
 

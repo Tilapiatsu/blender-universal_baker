@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 import bpy
+import numpy as np
 
 from ..constant import LOG
 from ..enum.image_layout import ImageLayout
@@ -386,3 +387,27 @@ class ImageServiceBase:
 
         for tile in image.tiles.values():
             image.tiles.remove(tile)
+
+    @staticmethod
+    def invert(resource: ImageResource, invert_r=False, invert_g=False, invert_b=False, invert_a=False):
+
+        image = resource.image
+        if image is None:
+            return
+
+        LOG.info(f"Invert Channel R:{invert_r}, G:{invert_g}, B:{invert_b}, A: {invert_a}")
+
+        pixels = np.empty(len(image.pixels), dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        if invert_r:
+            pixels[0::4] = 1 - pixels[0::4]
+        if invert_g:
+            pixels[1::4] = 1 - pixels[1::4]
+        if invert_b:
+            pixels[2::4] = 1 - pixels[2::4]
+        if invert_a:
+            pixels[3::4] = 1 - pixels[3::4]
+        image.pixels.foreach_set(pixels)
+
+        image.update()
+        image.pack()
