@@ -2,6 +2,7 @@ from . import (
     albedo,
     diffuse,
     normal,
+    normal_multires,
     roughness,
 )
 
@@ -9,6 +10,7 @@ modules = (
     diffuse,
     albedo,
     normal,
+    normal_multires,
     roughness,
 )
 

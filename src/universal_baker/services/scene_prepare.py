@@ -72,6 +72,8 @@ class ScenePrepare:
                 vo.set_visibility()
                 self.visibility_override.append(vo)
 
+            # ISSUE: Need to prevent evaluation of object for multires baking. Or keep a un evaluated version that can
+            # be used for multires
             if self.bake_to_image:
                 target = self._evaluate_target(target, obj.uuid)
 

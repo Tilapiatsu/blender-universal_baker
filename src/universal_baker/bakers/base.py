@@ -114,6 +114,7 @@ class BakerBase(ABC):
     image_colorspace: ImageColorSpace = ImageColorSpace.NON_COLOR
     color_management_info = ColorManagementInfo()
     previewable: bool = True
+    use_multires: bool = False
 
     def poll(self, task: Task) -> bool:
         """Whether this baker can execute this task."""
@@ -131,6 +132,10 @@ class BakerBase(ABC):
     @property
     def settings_name(self) -> str:
         return f"{self.name.lower().replace(' ', '_')}_settings"
+
+    @classmethod
+    def validate(cls, ctx: BakeContext, bake_target: str) -> bool:
+        return True
 
     @contextmanager
     def prepare_execution(
@@ -162,6 +167,14 @@ class BakerBase(ABC):
                 obj.hide_render = render
 
             material_setup.cleanup()
+
+    @classmethod
+    def _has_multires(cls, object: bpy.types.Object) -> bool:
+        for m in object.modifiers:
+            if m.type == "MULTIRES":
+                return True
+
+        return False
 
     def configure_preview(self, material: bpy.types.Material, objects: list[BakeTargets]) -> list[TempObject]:
         self.configure_preview_material(material)

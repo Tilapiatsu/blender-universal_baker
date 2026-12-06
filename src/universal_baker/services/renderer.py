@@ -54,6 +54,8 @@ class RendererService:
             adaptive_min_samples=cycles.adaptive_min_samples,
             use_denoising=cycles.use_denoising,
             denoising_use_gpu=cycles.denoising_use_gpu,
+            bake_use_multires=bake.use_multires,
+            bake_type=bake.type,
             bake_margin=bake.margin,
             bake_margin_type=bake.margin_type,
             bake_target=bake.target,
@@ -113,6 +115,8 @@ class RendererService:
             bake.margin = render_settings.bake_margin
             bake.margin_type = render_settings.bake_margin_type
             bake.target = render_settings.bake_target
+            bake.use_multires = render_settings.bake_use_multires
+            bake.type = render_settings.bake_type
             bake.use_selected_to_active = render_settings.bake_use_selected_to_active
             bake.use_cage = render_settings.bake_use_cage
             bake.cage_object = render_settings.bake_cage_object
@@ -217,6 +221,8 @@ class RendererService:
         bake.margin = settings_bake.margin
         bake.margin_type = settings_bake.margin_type
         bake.target = ctx.destination.blender_target
+        bake.use_multires = ctx.task.producer.use_multires
+        bake.type = ctx.task.producer.blender_bake_type
 
         bake.use_selected_to_active = ctx.task.selected_to_active
         bake.use_cage = ctx.task.use_cage
@@ -317,9 +323,7 @@ class RendererService:
         if ctx.task.uv_layer is not None:
             uv = ctx.target.data.uv_layers.get(ctx.task.uv_layer)
             if uv is None:
-                raise RuntimeError(
-                    f"UV map '{ctx.task.uv_layer}' does not exist on '{ctx.target.name}'"
-                )
+                raise RuntimeError(f"UV map '{ctx.task.uv_layer}' does not exist on '{ctx.target.name}'")
             ctx.target.data.uv_layers.active = uv
         elif ctx.destination.blender_target == "IMAGE_TEXTURES":
             raise RuntimeError("Image baking requires a valid UV map")
@@ -330,15 +334,13 @@ class RendererService:
                 raise RuntimeError("Color attribute destination was not prepared")
             active = ctx.target.data.color_attributes.get(attribute.name)
             if active is None:
-                raise RuntimeError(
-                    f"Color attribute '{attribute.name}' disappeared before baking"
-                )
+                raise RuntimeError(f"Color attribute '{attribute.name}' disappeared before baking")
             try:
                 ctx.target.data.color_attributes.active_color = active
             except (AttributeError, TypeError, ValueError):
-                ctx.target.data.color_attributes.active_color_index = list(
-                    ctx.target.data.color_attributes
-                ).index(active)
+                ctx.target.data.color_attributes.active_color_index = list(ctx.target.data.color_attributes).index(
+                    active
+                )
 
     @classmethod
     def bake(cls, ctx: BakeContext):
@@ -365,7 +367,10 @@ class RendererService:
     def bake_regular(cls, ctx: BakeContext):
         """Execute Blender bake."""
 
-        bpy.ops.object.bake(type=ctx.task.producer.blender_bake_type)
+        if bpy.context.scene.render.bake.use_multires:
+            bpy.ops.object.bake_image()
+        else:
+            bpy.ops.object.bake(type=ctx.task.producer.blender_bake_type)
 
     @classmethod
     def get_skew_cage(cls, ctx: BakeContext) -> CustomCagePair:

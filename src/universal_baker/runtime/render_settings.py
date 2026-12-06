@@ -22,6 +22,8 @@ class RenderSettings:
     bake_margin_type: str = "ADJACENT_FACES"
     bake_target: str = "IMAGE_TEXTURES"
 
+    bake_use_multires: bool = False
+    bake_type: str = "EMIT"
     bake_use_selected_to_active: bool = False
     bake_use_cage: bool = False
     bake_cage_object: bpy.types.object | None = None

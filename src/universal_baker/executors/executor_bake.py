@@ -54,29 +54,30 @@ class BakeExecutorInternal(TaskExecutor):
                 destination=destination,
             )
 
-            bake_objects = session.bake_objects.get(task.target_object_uuid)
+            if task.producer.validate(ctx, bake_group.bake_target):
+                bake_objects = session.bake_objects.get(task.target_object_uuid)
 
-            if bake_objects is None:
-                raise ValueError("Target object not found")
+                if bake_objects is None:
+                    raise ValueError("Target object not found")
 
-            # NOTE: Prepare the target in case of CustomBaker
-            with task.producer.prepare_execution(bake_objects) as bake_target:
-                ctx.target = bake_target.target
-                ctx.sources = bake_target.sources
-                ctx.cage = bake_target.cage
-                ctx.bake_targets = [
-                    BakeTargets(
-                        uuid=ctx.task.target_object_uuid,
-                        target=ctx.target,
-                        sources=ctx.sources,
+                # NOTE: Prepare the target in case of CustomBaker
+                with task.producer.prepare_execution(bake_objects) as bake_target:
+                    ctx.target = bake_target.target
+                    ctx.sources = bake_target.sources
+                    ctx.cage = bake_target.cage
+                    ctx.bake_targets = [
+                        BakeTargets(
+                            uuid=ctx.task.target_object_uuid,
+                            target=ctx.target,
+                            sources=ctx.sources,
+                        )
+                    ]
+
+                    execution.execute(
+                        session=session,
+                        task=task,
+                        context=ctx,
                     )
-                ]
-
-                execution.execute(
-                    session=session,
-                    task=task,
-                    context=ctx,
-                )
 
         return scope
 
