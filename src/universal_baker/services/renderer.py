@@ -222,7 +222,8 @@ class RendererService:
         bake.margin_type = settings_bake.margin_type
         bake.target = ctx.destination.blender_target
         bake.use_multires = ctx.task.producer.use_multires
-        bake.type = ctx.task.producer.blender_bake_type
+        if ctx.task.producer.use_multires:
+            bake.type = ctx.task.producer.blender_bake_type
 
         bake.use_selected_to_active = ctx.task.selected_to_active
         bake.use_cage = ctx.task.use_cage

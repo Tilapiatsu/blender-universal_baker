@@ -1,6 +1,8 @@
 from . import (
     albedo,
     diffuse,
+    displacement_multires,
+    displacement_vector_multires,
     normal,
     normal_multires,
     roughness,
@@ -9,6 +11,8 @@ from . import (
 modules = (
     diffuse,
     albedo,
+    displacement_multires,
+    displacement_vector_multires,
     normal,
     normal_multires,
     roughness,
