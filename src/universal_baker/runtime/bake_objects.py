@@ -8,6 +8,7 @@ import bpy
 @dataclass(slots=True, frozen=True)
 class BakeObjects:
     target_object: bpy.types.Object
+    target_original: bpy.types.Object
     cage_object: bpy.types.Object | None
     is_cage_generated: bool = False
     source_objects: list[bpy.types.Object] = field(default_factory=list)
@@ -30,4 +31,4 @@ class BakeObjects:
         if self.selected_to_active:
             return self.source_objects
         else:
-            return [self.target_object]
+            return [self.target_object, self.target_original]

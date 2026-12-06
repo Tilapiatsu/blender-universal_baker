@@ -58,6 +58,7 @@ class ScenePrepare:
                 self.visibility_override.append(vo)
 
             target = obj.target_object
+            target_original = obj.target_object
             obj.ensure_cage_object()
             cage = obj.settings_cage.cage_object
 
@@ -72,8 +73,6 @@ class ScenePrepare:
                 vo.set_visibility()
                 self.visibility_override.append(vo)
 
-            # ISSUE: Need to prevent evaluation of object for multires baking. Or keep a un evaluated version that can
-            # be used for multires
             if self.bake_to_image:
                 target = self._evaluate_target(target, obj.uuid)
 
@@ -81,6 +80,7 @@ class ScenePrepare:
 
             bake_object = BakeObjects(
                 target_object=target,
+                target_original=target_original,
                 cage_object=cage,
                 is_cage_generated=obj.settings_cage.is_cage_generated,
                 source_objects=source_objects,

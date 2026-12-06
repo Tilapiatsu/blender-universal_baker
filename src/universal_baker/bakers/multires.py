@@ -38,23 +38,17 @@ class MultiresBaker(BakerBase):
 
         multires = None
         multires_levels = 0
-        # multires_sculpt_levels = 0
-        # multires_render_levels = 0
-        for m in bake_objects.target_object.modifiers:
+        for m in bake_objects.target_original.modifiers:
             if m.type == "MULTIRES":
                 multires = m
                 break
 
         if multires is not None:
             multires_levels = multires.levels
-            # multires_sculpt_levels = multires.sculpt_levels
-            # multires_render_levels = multires.render_levels
             multires.levels = 0
-            # multires.sculpt_levels = 0
-            # multires.render_levels = 0
 
         material_setup = BakeMaterialService.prepare(
-            targets=[bake_objects.target_object],
+            targets=[bake_objects.target_original],
             sources=bake_objects.source_objects,
         )
         baker_setup = AssetSetup(material_setup=material_setup)
@@ -66,7 +60,7 @@ class MultiresBaker(BakerBase):
 
         try:
             yield BakerExecution(
-                target=bake_objects.target_object,
+                target=bake_objects.target_original,
                 cage=bake_objects.cage_object,
                 sources=bake_objects.source_objects,
                 setup=baker_setup,
