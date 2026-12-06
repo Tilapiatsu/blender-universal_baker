@@ -6,6 +6,7 @@ import bpy
 
 from ...constant import LOG
 from ...enum.output_stage import OutputStage
+
 if TYPE_CHECKING:
     from ...runtime.context_bake import BakeContext
 from ...services.artifact_service import ArtifactService
@@ -69,6 +70,9 @@ class ImageBakeDestination(BakeDestination):
         target.image = ctx.image.image
 
         if not ctx.task.has_multiple_targets:
+            if ctx.image.image is None:
+                return
+            ctx.image.image.filepath_raw = str(ctx.task.absolute_filepath)
             baker.accumulated_image = ctx.image.image
 
             from ...runtime.runtime_manager import RuntimeManager

@@ -6,6 +6,8 @@ from pathlib import Path
 import bpy
 from bpy.utils import previews
 
+from ..constant import LOG
+
 
 @dataclass(slots=True)
 class ImagePreviewRuntime:
@@ -19,6 +21,7 @@ class ImagePreviewRuntime:
         if filepath is None:
             return
 
+        LOG.debug(f"Load Image Preview : {image.name}")
         pcoll = previews.new()
         pcoll.load(image.name, str(self._get_image_path(image)), "IMAGE")
 
