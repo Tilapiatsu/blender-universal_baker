@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from ..constant import LOG
-
 from ..core.controller import BakeController
 from ..runtime.job import Job
 from .base import UBK_OT_Base
@@ -17,11 +16,23 @@ class UBK_OT_BakeAndPackAll(UBK_OT_Base):
 
     @classmethod
     def poll(cls, context):
-        #
-        # Let the controller decide if baking
-        # is currently possible.
-        #
-        return True
+        project = BakeController.project(context)
+
+        if len(project.bake_groups) == 0:
+            return False
+
+        enable = False
+
+        for bg in project.bake_groups:
+            if (
+                len([p for p in bg.packers if p.enabled])
+                or len([t for t in bg.target_objects if t.enabled]) > 0
+                and len([b for b in bg.bakers if b.enabled]) > 0
+            ):
+                enable = True
+                break
+
+        return enable
 
     def execute(self, context):
         success, result = BakeController.bake_and_pack_all(context)

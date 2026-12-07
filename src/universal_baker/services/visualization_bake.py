@@ -92,9 +92,15 @@ def update_visualization(self, context):
         viz.baker_idx = bake_group.active_baker_index
         producer = registry_baker[baker.baker]
 
-        data = None
         match BakeVisualizationService.mode():
             case BakeVisualizationMode.PREVIEW:
+                if not producer.previewable:
+                    BakeVisualizationService.disable()
+                    viz.enabled_display = False
+                    viz.enabled_preview = False
+                    viz.mode = "NONE"
+                    return
+
                 data = PreviewData(
                     producer=producer,
                     bake_group_uuid=bake_group.uuid,

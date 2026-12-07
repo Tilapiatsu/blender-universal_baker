@@ -452,7 +452,7 @@ class UBK_PT_BakerPanel(UBK_PT_MainPanel, bpy.types.Panel):
             column.prop(
                 project.visualization,
                 "enabled_preview",
-                text=f"Preview {baker.name}" if baker.previewable else "This Baker Cannot Be previewed",
+                text=f"Preview {baker.name}" if baker.previewable else "Cannot Be previewed",
                 toggle=1,
                 icon=ICON_PREVIEW_ENABLE if project.visualization.enabled_preview else ICON_PREVIEW,
             )

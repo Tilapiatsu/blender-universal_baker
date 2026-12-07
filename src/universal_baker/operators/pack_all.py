@@ -18,11 +18,19 @@ class UBK_OT_PackAll(UBK_OT_Base):
 
     @classmethod
     def poll(cls, context):
-        #
-        # Let the controller decide if baking
-        # is currently possible.
-        #
-        return True
+        project = BakeController.project(context)
+
+        if len(project.bake_groups) == 0:
+            return False
+
+        enable = False
+
+        for bg in project.bake_groups:
+            if len([p for p in bg.packers if p.enabled]):
+                enable = True
+                break
+
+        return enable
 
     def execute(self, context):
         success, result = BakeController.pack_all(context)

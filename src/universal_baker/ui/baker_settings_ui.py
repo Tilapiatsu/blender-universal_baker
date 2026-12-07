@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from universal_baker.constant import LOG
-
 from ..parameter.baker_custom.definition import CustomBakerDefinition
 from ..parameter.baker_local.definition import LocalDefinition
 from ..parameter.parameter import Parameter
@@ -25,7 +23,7 @@ class BakerSettingsUI:
             if not parameter.visible:
                 continue
 
-            cls._draw_parameter(layout, parameter, item, definition)
+            cls._draw_parameter(layout, parameter, item)
 
     @classmethod
     def _draw_parameter(
@@ -33,6 +31,5 @@ class BakerSettingsUI:
         layout,
         parameter: Parameter,
         item,
-        definition: CustomBakerDefinition | LocalDefinition,
     ):
         layout.prop(item, parameter.identifier, text=parameter.name)
