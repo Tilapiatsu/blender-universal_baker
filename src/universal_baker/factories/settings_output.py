@@ -110,41 +110,41 @@ class UvOwnershipOutputContextResolver:
         group: UBK_BakeGroup,
         scene: bpy.context.Scene,
         global_settings,
+        baker_index: int,
     ) -> OutputContext:
 
-        max_output_settings: OutputSettings | None = None
-
-        for baker in group.bakers:
-            curr_output_settings = OutputSettingsResolver.resolve(
-                global_settings=global_settings,
-                override_settings=baker.settings if baker.override_settings else None,
-            )
-
-            if max_output_settings is None:
-                max_output_settings = curr_output_settings
-                continue
-
-            if (
-                curr_output_settings.path.width > max_output_settings.path.width
-                or curr_output_settings.path.height > max_output_settings.path.height
-            ):
-                max_output_settings = curr_output_settings
-
-        assert max_output_settings is not None
-        output_settings = max_output_settings
+        max_resolution = cls.max_resolution(group, global_settings, baker_index)
+        output_settings = OutputSettingsResolver.resolve(global_settings=global_settings)
+        output_settings.path.width = max_resolution[0]
+        output_settings.path.height = max_resolution[1]
 
         output_context = OutputContext(
-            directory_template=output_settings.path.output_path,
-            filename_template=output_settings.path.filename_template,
-            extension=output_settings.image.file_format,
+            directory_template=global_settings.output_settings.output_path,
+            filename_template=global_settings.output_settings.filename_template,
+            extension=global_settings.file_format_settings.file_format,
             variables=get_variables(
                 bake_group_name=group.name,
                 baker=None,
                 packer=None,
                 image_name="UVOwnership",
                 scene=scene,
-                extension=output_settings.image.file_format,
+                extension=global_settings.file_format_settings.file_format,
             ),
             output_settings=output_settings,
         )
         return output_context
+
+    @staticmethod
+    def max_resolution(group: UBK_BakeGroup, global_settings, baker_index: int) -> tuple[int, int]:
+        width = height = 1
+        for idx, baker in enumerate(group.bakers):
+            if baker_index == -1:
+                if not baker.enabled:
+                    continue
+            elif idx != baker_index:
+                continue
+            path = OutputSettingsResolver.resolve(
+                global_settings, baker.settings if baker.override_settings else None
+            ).path
+            width, height = max(width, path.width), max(height, path.height)
+        return width, height

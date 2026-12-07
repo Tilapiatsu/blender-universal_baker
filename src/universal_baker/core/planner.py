@@ -149,7 +149,10 @@ class ExecutionPlanner:
                         ownership_datas.add(name=obj.object.name, uuid=obj.uuid, uv_layer=obj.uv_layer)
 
                     output_context = UvOwnershipOutputContextResolver.resolve(
-                        group=group, scene=bpy.context.scene, global_settings=project.settings_bake
+                        group=group,
+                        scene=bpy.context.scene,
+                        global_settings=project.settings_bake,
+                        baker_index=baker_index,
                     )
 
                     ownership_mask = UvOwnershipMask(

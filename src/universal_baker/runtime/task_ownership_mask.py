@@ -28,10 +28,7 @@ class UvOwnership:
         result = UvOwnershipService.create_uv_ownership_mask(
             ownership_datas=ctx.task.ownership_datas,
             bake_objects=ctx.session.bake_objects,
-            resolution=(
-                ctx.task.output_context.output_settings.path.width,
-                ctx.task.output_context.output_settings.path.height,
-            ),
+            resolution=ctx.task.ownership_mask.resolution,
             name=f"{ctx.task.bake_group_name}_UVOwnership",
             use_udim=ctx.task.uv_layout.image_layout == ImageLayout.UDIM,
         )

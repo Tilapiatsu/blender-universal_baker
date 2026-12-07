@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import numpy as np
-from ..constant import LOG
-
 from dataclasses import dataclass
+
+import numpy as np
+
+from .resample import resize_nearest
 
 
 @dataclass(slots=True)
@@ -69,6 +70,11 @@ class LabelBuffer:
                     return False
             return True
         return True
+
+    def resized(self, width: int, height: int) -> LabelBuffer:
+        if (width, height) == (self.width, self.height):
+            return self
+        return LabelBuffer(width, height, resize_nearest(self.pixels, width, height), name=self.name)
 
     @classmethod
     def clone(cls): ...

@@ -28,6 +28,7 @@ class UvOwnershipMask:
         self.label_to_uuid = label_to_uuid or {}
         self.uuid_to_label = {uuid: label for label, uuid in self.label_to_uuid.items()}
         self.name = name
+        self._resized: dict[tuple[int, int, int], LabelBuffer] = {}
 
     def set(self, uv_ownership_mask: UvOwnershipMask) -> None:
         self.labels = uv_ownership_mask.labels
@@ -35,11 +36,12 @@ class UvOwnershipMask:
         self.label_to_uuid = uv_ownership_mask.label_to_uuid
         self.uuid_to_label = {uuid: label for label, uuid in self.label_to_uuid.items()}
         self.name = uv_ownership_mask.name
+        self._resized = {}
 
     def get_tile(self, tile: int) -> LabelBuffer | None:
         return self.labels[tile]
 
-    def mask_for_object(self, object_uuid: str) -> TileSet | None:
+    def mask_for_object_bak(self, object_uuid: str) -> TileSet | None:
         """Create a binary ImageMask for one object."""
 
         # ISSUE: The mask resolution should match 100% the resolution of the baker. Right now the ownership.reshape()
@@ -80,4 +82,28 @@ class UvOwnershipMask:
             )
             tiles[tile] = buffer
 
+        return tiles
+
+    def labels_for(self, tile: int, resolution: tuple[int, int] | None) -> LabelBuffer:
+        source = self.labels[tile]
+        if resolution is None or resolution == (source.width, source.height):
+            return source
+        key = (tile, *resolution)
+        cached = self._resized.get(key)
+        if cached is None:
+            cached = self._resized[key] = source.resized(*resolution)
+        return cached
+
+    def mask_for_object(self, object_uuid: str, resolution: tuple[int, int] | None = None):
+        label = self.uuid_to_label.get(object_uuid)
+        if label is None:
+            LOG.error(f"Unknown ownership object: {object_uuid!r}")
+            return None
+
+        tiles = TileSet()
+        for tile in self.labels.keys():
+            ownership = self.labels_for(tile, resolution)
+            buffer = ImageBuffer.empty(ownership.width, ownership.height, name=self.name)
+            buffer.pixels[..., 3] = (ownership.pixels == label).astype(np.float32)
+            tiles[tile] = buffer
         return tiles

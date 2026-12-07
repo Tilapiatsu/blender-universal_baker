@@ -12,7 +12,8 @@ class CompositeApplyMask(Compositor):
 
     def composite(self, buffer: ImageBuffer, image: ImageBuffer) -> None:
         """Composite Image to buffer"""
-        super().composite(buffer, image)
+
+        image = self.match_size(buffer, image)
 
         alpha = image.pixels[..., 3:4]
 

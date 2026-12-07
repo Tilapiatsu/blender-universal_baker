@@ -104,12 +104,16 @@ class MaskerBase(ABC):
                 f"resolution=({input.artifact.output_settings.path.width},{input.artifact.output_settings.path.height})"
             )
 
+            path = input.artifact.output_settings.path
+            mask = ctx.mask.mask_for_object(ctx.task.target_object_uuid, resolution=(path.width, path.height))
+            if mask is None:
+                continue
+
             if not mask.contains(input.tileset):
                 LOG.debug(f"Skipping {input.artifact.name}")
                 continue
 
             ImageMasker.apply_mask(input, mask, registry_compositor[self.id])
-
             input.image()
             input.reload()
 

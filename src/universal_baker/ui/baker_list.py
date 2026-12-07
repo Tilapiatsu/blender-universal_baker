@@ -59,13 +59,14 @@ class UBK_UL_BakerList(bpy.types.UIList):
                     emboss=False,
                 )
             else:
-                row.prop(
-                    item,
-                    "name",
-                    text="",
-                    icon_value=pcoll[item.accumulated_image.name].icon_id,
-                    emboss=False,
-                )
+                if item.accumulated_image is not None:
+                    row.prop(
+                        item,
+                        "name",
+                        text="",
+                        icon_value=pcoll[item.accumulated_image.name].icon_id,
+                        emboss=False,
+                    )
 
         else:
             row.label(text=item.baker, icon="QUESTION")

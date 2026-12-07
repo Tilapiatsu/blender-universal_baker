@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import bpy
 import numpy as np
 
-from ..constant import LOG
+from .resample import resize_nearest
 
 
 @dataclass(slots=True)
@@ -96,6 +96,13 @@ class ImageBuffer:
                     return False
             return True
         return True
+
+    def resized(self, width: int, height: int) -> ImageBuffer:
+        if (width, height) == (self.width, self.height):
+            return self
+        return ImageBuffer(
+            width, height, resize_nearest(self.pixels, width, height), channels=self.channels, name=self.name
+        )
 
     @classmethod
     def clone(cls): ...

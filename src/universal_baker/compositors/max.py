@@ -14,7 +14,7 @@ class CompositeMax(Compositor):
 
     def composite(self, buffer: ImageBuffer, image: ImageBuffer) -> None:
         """Composite Image to buffer"""
-        super().composite(buffer, image)
+        image = self.match_size(buffer, image)
 
         buffer.pixels[..., 0:3] = np.maximum(
             buffer.pixels[..., 0:3],
