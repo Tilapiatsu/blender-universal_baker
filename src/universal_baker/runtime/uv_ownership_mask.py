@@ -44,12 +44,6 @@ class UvOwnershipMask:
     def mask_for_object_bak(self, object_uuid: str) -> TileSet | None:
         """Create a binary ImageMask for one object."""
 
-        # ISSUE: The mask resolution should match 100% the resolution of the baker. Right now the ownership.reshape()
-        # does NOT resize the array properly which could cause issue if the each baker have a different resolution:
-        # Option A — generate ownership once per resolution
-        # or, better:
-        # Option B — ownership is resolution-independent geometry, rasterized for each bake resolution.
-        # For now, Option A is much simpler.
         # TODO: Need to test bake with UDIM of different resolution ?
 
         label = None
