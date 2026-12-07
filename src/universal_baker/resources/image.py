@@ -151,19 +151,20 @@ class ImageResource:
 
     @property
     def width(self) -> int:
-        if self.image is None:
-            return self._width
-        return self.image.size[0]
+        return self._width  # requested size
+
+    @property
+    def height(self) -> int:
+        return self._height
+
+    @property
+    def actual_size(self) -> tuple[int, int] | None:
+        image = self.image
+        return None if image is None else (image.size[0], image.size[1])
 
     @width.setter
     def width(self, value) -> None:
         self._width = value
-
-    @property
-    def height(self) -> int:
-        if self.image is None:
-            return self._height
-        return self.image.size[1]
 
     @height.setter
     def height(self, value) -> None:
@@ -289,10 +290,14 @@ class ImageResource:
         LOG.debug("Create Resource from Artifact")
         if artifact.image.blender_image_name in bpy.data.images:
             image = bpy.data.images[artifact.image.blender_image_name]
-            if artifact.output_settings.color.colorspace == image.colorspace_settings.name:
+            path = artifact.output_settings.path
+            if artifact.output_settings.color.colorspace == image.colorspace_settings.name and (
+                image.size[0],
+                image.size[1],
+            ) == (path.width, path.height):
                 return cls.from_blender_image(image, artifact.output_settings.image)
-            else:
-                bpy.data.images.remove(image)
+
+            bpy.data.images.remove(image)
 
         image = artifact.load_image()
 
@@ -354,7 +359,8 @@ class ImageResource:
                 color_management_info,
             )
 
-        image = bpy.data.images.get(name)
+        first = next(iter(tileset.buffers))
+        image = ImageIOService.pop_if_wrong_size(name, first.width, first.height)
 
         if image is None:
             LOG.debug(f"Loading Image {name}")

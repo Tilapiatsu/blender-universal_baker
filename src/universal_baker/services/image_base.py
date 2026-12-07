@@ -48,6 +48,8 @@ class ImageServiceBase:
 
         if resource.image is not None:
             LOG.debug("Update existing Image", display_in_ui=True)
+            if resource.actual_size != (resource.width, resource.height):
+                resource.scale(resource.width, resource.height)
             cls.configure(resource, task)
             return resource
 
@@ -411,3 +413,11 @@ class ImageServiceBase:
 
         image.update()
         image.pack()
+
+    @staticmethod
+    def pop_if_wrong_size(name: str, width: int, height: int) -> bpy.types.Image | None:
+        image = bpy.data.images.get(name)
+        if image is not None and (image.size[0], image.size[1]) != (width, height):
+            bpy.data.images.remove(image)
+            return None
+        return image

@@ -77,6 +77,15 @@ class OutputArtifact:
 
         image = bpy.data.images.get(self.name)
 
+        if self.image.blender_image_name in bpy.data.images:
+            image = bpy.data.images[self.image.blender_image_name]
+            path = self.output_settings.path
+            if self.output_settings.color.colorspace != image.colorspace_settings.name or (
+                image.size[0],
+                image.size[1],
+            ) != (path.width, path.height):
+                bpy.data.images.remove(image)
+
         if image is None:
             LOG.debug(f"Loading Image {self.name}")
             image = ImageIOService.load(self.path, self.output_settings.color, self.image.is_udim)

@@ -50,7 +50,7 @@ class UBK_UL_BakerList(bpy.types.UIList):
         if baker:
             runtime = RuntimeManager.current(context)
             pcoll = runtime.image_preview.get(item.accumulated_uuid)
-            if pcoll is None:
+            if pcoll is None or item.accumulated_image is None:
                 row.prop(
                     item,
                     "name",
@@ -59,14 +59,13 @@ class UBK_UL_BakerList(bpy.types.UIList):
                     emboss=False,
                 )
             else:
-                if item.accumulated_image is not None:
-                    row.prop(
-                        item,
-                        "name",
-                        text="",
-                        icon_value=pcoll[item.accumulated_image.name].icon_id,
-                        emboss=False,
-                    )
+                row.prop(
+                    item,
+                    "name",
+                    text="",
+                    icon_value=pcoll[item.accumulated_image.name].icon_id,
+                    emboss=False,
+                )
 
         else:
             row.label(text=item.baker, icon="QUESTION")
