@@ -119,6 +119,7 @@ class UBK_UL_CageSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
             visualization = project.visualization
 
             active_bake_group = BakeController.active_bake_group(context)
+            col.operator("ubk.cage_auto_fit", icon="SHADERFX")
             row = col.split(align=True, factor=0.8)
             subrow = row.split(align=True, factor=0.5)
             subrow.prop(visualization, "cage_edit", toggle=True)

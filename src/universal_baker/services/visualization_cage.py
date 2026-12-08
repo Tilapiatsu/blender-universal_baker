@@ -383,6 +383,7 @@ class CageVisualizationService:
 
         bake_objects = BakeObjects(
             target_object=target.object,
+            target_original=target.object,
             cage_object=cage,
             is_cage_generated=True,
             source_objects=target.source_object_list,

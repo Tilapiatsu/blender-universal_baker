@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+from bpy.props import BoolProperty, FloatProperty, IntProperty
+
+from ..core.controller import BakeController
+from ..services.cage_auto_fit import CageAutoFitService, CageFitParams
+from .base import UBK_OT_Base
+
+
+class UBK_OT_CageAutoFit(UBK_OT_Base):
+    """Compute the cage extrusion and the UBK_OFFSET weights so the cage encloses the sources"""
+
+    bl_idname = "ubk.cage_auto_fit"
+    bl_label = "Auto Fit Cage"
+    bl_options = {"REGISTER", "UNDO"}
+
+    samples_level: IntProperty(
+        name="Sampling", default=2, min=0, max=6, description="Samples per triangle (0 = corners only, 2 = 10 samples)"
+    )
+    margin_ratio: FloatProperty(
+        name="Margin", default=0.05, min=0.0, max=1.0, description="Extra clearance, relative to the measured distance"
+    )
+    search_distance: FloatProperty(
+        name="Search Distance",
+        default=0.0,
+        min=0.0,
+        subtype="DISTANCE",
+        description="Ignore sources farther than this above the target (0 = target diagonal)",
+    )
+    smooth_iterations: IntProperty(name="Smoothing", default=2, min=0, max=20)
+    optimize_offset: BoolProperty(
+        name="Optimize Offset Weights",
+        default=True,
+        description="Pull the cage closer where possible. Overwrites UBK_OFFSET",
+    )
+    verify: BoolProperty(
+        name="Verify",
+        default=True,
+        description="Check the evaluated cage against the sources and widen the margin if needed",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        target = BakeController.active_target_object(context)
+        return (
+            target is not None
+            and target.object is not None
+            and target.have_source
+            and target.settings_cage.is_cage_generated
+            and context.mode == "OBJECT"
+        )
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        col = self.layout.column()
+        for name in (
+            "samples_level",
+            "margin_ratio",
+            "search_distance",
+            "optimize_offset",
+            "smooth_iterations",
+            "verify",
+        ):
+            col.prop(self, name)
+        col.label(text="Existing UBK_OFFSET weights will be overwritten.", icon="INFO")
+
+    def execute(self, context):
+        target = BakeController.active_target_object(context)
+        params = CageFitParams(
+            samples_level=self.samples_level,
+            margin_ratio=self.margin_ratio,
+            search_distance=self.search_distance,
+            smooth_iterations=self.smooth_iterations,
+            optimize_offset=self.optimize_offset,
+            verify=self.verify,
+        )
+        try:
+            result = CageAutoFitService.fit(context, target, params)
+        except Exception as exc:
+            self.error(f"Cage auto fit failed: {exc}")
+            return {"CANCELLED"}
+
+        if result is None:
+            self.warning("No source found above the target within the search distance")
+            return {"CANCELLED"}
+
+        if result.overlaps:
+            self.warning(
+                f"Cage still intersects the sources ({result.overlaps} triangle pairs). "
+                "Raise the margin or the sampling."
+            )
+        self.info(f"Cage extrusion = {result.extrusion:.4f} ({result.samples} samples, {result.passes} pass(es))")
+        return {"FINISHED"}
+
+
+classes = (UBK_OT_CageAutoFit,)
+
+
+def register():
+    from bpy.utils import register_class
+
+    for cls in classes:
+        register_class(cls)
+
+
+def unregister():
+    from bpy.utils import unregister_class
+
+    for cls in reversed(classes):
+        unregister_class(cls)
