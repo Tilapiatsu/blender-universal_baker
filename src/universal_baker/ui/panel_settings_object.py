@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import bpy
 
-from ..constant import ICON_CAGE_OBJECT, ICON_INFO, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
+from ..constant import ICON_CAGE_OBJECT, ICON_INFO, ICON_SOURCE_OBJECT
 from ..core.controller import BakeController
 from .panel import UBK_PT_MainPanel, object_needed, source_needed
 
@@ -34,7 +34,7 @@ class UBK_UL_TargetObjectSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
             layout.label(text="Add an Object First", icon=ICON_INFO)
             return
 
-        layout.label(text=f"{active_object.object.name} Sources", icon=ICON_TARGET_OBJECT)
+        layout.label(text=f"{active_object.object.name} Sources", icon=ICON_SOURCE_OBJECT)
 
     @object_needed
     def draw(self, context):
