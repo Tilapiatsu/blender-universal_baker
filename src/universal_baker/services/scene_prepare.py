@@ -74,7 +74,11 @@ class ScenePrepare:
                 self.visibility_override.append(vo)
 
             if self.bake_to_image:
-                target = self._evaluate_target(target, obj.uuid)
+                evaluated_target = self._evaluate_target(target, obj.uuid)
+                if evaluated_target != target:
+                    vo = VisibilityOverride(target, render=False)
+                    vo.set_visibility()
+                    self.visibility_override.append(vo)
 
             cage = self._evaluate_cage(cage, obj.uuid)
 

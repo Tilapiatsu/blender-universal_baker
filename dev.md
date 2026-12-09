@@ -81,3 +81,7 @@ inputing 10% of the resulution for exemple
 - [X] force disable render visibility on all objects except the target objects before baking and recover after ?
 - [X] Select the target/source object when selected from the UIList
 - [ ] add an option to match render visibility to viewport visibility to prevent rendering hidden objects ?
+
+## ISSUES
+
+- [ ] Cage bake preview is broken -> The cage portal is not correct because the default value of an empty image in the shader editor is not 0 which result to a bad blending

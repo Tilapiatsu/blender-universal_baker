@@ -42,34 +42,70 @@ class MaterialRemoval:
 class NodeRemoval:
     @classmethod
     def remove_nodes(cls, nodes: list[bpy.types.NodeTree], count: int | None = None):
-        if count is None:
-            count = len(nodes)
+        """Remove unused node groups, including nested groups released by parents."""
+        pending = list(nodes)
+        visited = set()
 
-        if count == 0:
-            return
-
-        new_count = count
-        remaining = []
-        for node in nodes:
-            try:
-                if node.users == 0:
-                    bpy.data.node_groups.remove(node)
-                    new_count -= 1
-                else:
-                    remaining.append(node)
-            except ReferenceError:
+        while pending:
+            node_tree = pending.pop()
+            if node_tree is None:
                 continue
 
-        if new_count == 0 or new_count == count:
-            return
-        else:
-            cls.remove_nodes(remaining, new_count)
+            try:
+                pointer = node_tree.as_pointer()
+                if pointer in visited:
+                    continue
+
+                if node_tree.users != 0:
+                    continue
+
+                nested_groups = [
+                    node.node_tree for node in node_tree.nodes if node.type == "GROUP" and node.node_tree is not None
+                ]
+
+                bpy.data.node_groups.remove(node_tree)
+                visited.add(pointer)
+                # Removing the parent decrements nested group users. Process
+                # those dependencies afterwards so the whole unused tree can
+                # be released without touching groups still used elsewhere.
+                pending.extend(nested_groups)
+
+            except (ReferenceError, RuntimeError, TypeError):
+                continue
 
 
 class LibraryRemoval:
+    @staticmethod
+    def get_library_users(library: bpy.types.Library) -> list[str]:
+        """Return datablocks still linked to this library, grouped by RNA collection."""
+        if library is None:
+            return []
+
+        users = []
+        for prop in bpy.data.bl_rna.properties:
+            if prop.identifier == "rna_type" or prop.type != "COLLECTION":
+                continue
+
+            try:
+                collection = getattr(bpy.data, prop.identifier)
+                for datablock in collection:
+                    try:
+                        if getattr(datablock, "library", None) == library:
+                            users.append(f"{prop.identifier}:{datablock.name}")
+                    except (ReferenceError, AttributeError):
+                        continue
+            except (ReferenceError, AttributeError, TypeError):
+                continue
+
+        return users
+
     @classmethod
     def remove_library(cls, library: bpy.types.Library):
         if library is None:
             return
+
+        remaining = cls.get_library_users(library)
+        if remaining:
+            raise RuntimeError(f"Library still owns {len(remaining)} linked datablock(s): {', '.join(remaining[:12])}")
 
         bpy.data.libraries.remove(library)

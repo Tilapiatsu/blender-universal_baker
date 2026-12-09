@@ -7,6 +7,8 @@ from typing import Any
 import bpy
 
 from ...constant import LOG
+from ...runtime.asset_setup import AssetSetup
+from ...services.asset_external import AssetExternalService
 from ...services.data_removal import LibraryRemoval
 from ..metadata import (
     CURRENT_METADATA_VERSION,
@@ -41,11 +43,12 @@ class MetadataLoader:
         If `text` is omitted, the default UBK_BAKER_METADATA
         datablock is used.
         """
+        setup = AssetSetup()
         asset_path = Path(asset_path)
 
         cls._validate_path(asset_path)
 
-        text, library = cls._load_text(METADATA_TEXT_NAME, asset_path)
+        text = cls._load_text(METADATA_TEXT_NAME, asset_path, setup)
 
         try:
             raw_json = text.as_string()
@@ -54,7 +57,8 @@ class MetadataLoader:
 
         finally:
             cls._remove_text(text)
-            cls._remove_library(library)
+            setup.cleanup()
+            # cls._remove_library(library)
 
     @classmethod
     def load_definition(cls, asset_path: Path) -> CustomBakerDefinition:
@@ -84,7 +88,8 @@ class MetadataLoader:
         cls,
         text_name: str,
         asset_path: Path,
-    ) -> tuple[bpy.types.Text, bpy.types.Library]:
+        setup: AssetSetup,
+    ) -> bpy.types.Text:
 
         text = None
 
@@ -104,9 +109,14 @@ class MetadataLoader:
         # because Blender can rename datablocks when a name collision
         # already exists in the current file.
 
+        library = AssetExternalService.track_library(asset_path, setup)
+
+        if library is not None:
+            setup.temporary_libraries.append(library)
+
         for text in data_to.texts:
             if text is not None:
-                return text, bpy.data.libraries[asset_path.name]
+                return text
 
         raise MetadataNotFoundError(f"Metadata Text datablock '{text_name}' could not be loaded from '{asset_path}'.")
 

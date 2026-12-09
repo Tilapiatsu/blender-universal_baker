@@ -20,8 +20,41 @@ class ModifierInjectionService:
                 modifier,
             )
 
-    @staticmethod
-    def _copy_rna_properties(source, destination) -> None:
+    @classmethod
+    def copy_node_group_tree(cls, node_tree: bpy.types.NodeTree, cache=None):
+        """Create a local recursive copy of a node-group tree hierarchy."""
+        if node_tree is None:
+            return None
+
+        if cache is None:
+            cache = {}
+
+        key = node_tree.as_pointer()
+        if key in cache:
+            return cache[key]
+
+        copied_tree = node_tree.copy()
+        cache[key] = copied_tree
+
+        for node in copied_tree.nodes:
+            if node.type == "GROUP" and node.node_tree is not None:
+                node.node_tree = cls.copy_node_group_tree(node.node_tree, cache)
+
+        return copied_tree
+
+    @classmethod
+    def make_node_groups_local(cls, node_tree: bpy.types.NodeTree) -> None:
+        """Replace group references in a copied node tree with local copies."""
+        if node_tree is None:
+            return
+
+        cache = {}
+        for node in node_tree.nodes:
+            if node.type == "GROUP" and node.node_tree is not None:
+                node.node_tree = cls.copy_node_group_tree(node.node_tree, cache)
+
+    @classmethod
+    def _copy_rna_properties(cls, source, destination) -> None:
         is_node = source.type == "NODES"
 
         for prop in source.bl_rna.properties:
@@ -34,14 +67,15 @@ class ModifierInjectionService:
                 continue
 
             try:
-                setattr(
-                    destination,
-                    identifier,
-                    getattr(
-                        source,
-                        identifier,
-                    ),
-                )
+                value = getattr(source, identifier)
+
+                # A modifier and its prototype must not share a library-owned
+                # Geometry Nodes tree. The destination gets a recursive local
+                # copy so the prototype can be deleted with its source library.
+                if is_node and identifier == "node_group" and value is not None:
+                    value = cls.copy_node_group_tree(value)
+
+                setattr(destination, identifier, value)
 
             except (AttributeError, TypeError, ValueError):
                 # Some RNA properties cannot be copied

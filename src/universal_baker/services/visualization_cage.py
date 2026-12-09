@@ -394,30 +394,29 @@ class CageVisualizationService:
         asset_portal = AssetExtrenal(filepath=BAKE_PORTAL_PREVIEW_ASSET_PATH)
         asset_projection_cage = AssetExtrenal(filepath=BAKE_PROJECTION_CAGE_PATH)
 
-        runtime.cage_asset_setup = AssetExternalCagePortalSetup.prepare(
-            asset_portal,
-            asset_projection_cage,
-            bake_objects,
-            target.uv_layer,
-            target.settings_cage.cage_extrusion,
-            target.settings_cage.skew_image,
-        )
-
-        if runtime.cage_asset_setup is None or runtime.cage_asset_setup.object_offset_edit is None:
-            LOG.warning("Cage asset preparation failed")
-            return False
-
-        runtime.cage_asset_setup.object_offset_edit.offset()
-
-        runtime.begin(
-            target_uuid=target.uuid,
-            target_name=target.object.name,
-            cage_name=cage.name,
-            cage_edit_mode=cage_edit_mode,
-            uv_layer=target.uv_layer,
-        )
-
         try:
+            runtime.cage_asset_setup = AssetExternalCagePortalSetup.prepare(
+                asset_portal,
+                asset_projection_cage,
+                bake_objects,
+                target.uv_layer,
+                target.settings_cage.cage_extrusion,
+                target.settings_cage.skew_image,
+            )
+
+            if runtime.cage_asset_setup is None or runtime.cage_asset_setup.object_offset_edit is None:
+                raise CageVisualizationError("Cage asset preparation did not produce an edit offset")
+
+            runtime.cage_asset_setup.object_offset_edit.offset()
+
+            runtime.begin(
+                target_uuid=target.uuid,
+                target_name=target.object.name,
+                cage_name=cage.name,
+                cage_edit_mode=cage_edit_mode,
+                uv_layer=target.uv_layer,
+            )
+
             cls._update_cage_color()
             cls._capture_cage_state(target, cage)
             cls._create_temporary_collection(
@@ -440,9 +439,40 @@ class CageVisualizationService:
 
             return True
 
-        except Exception:
-            raise CageVisualizationError("Failed to enable Cage Visualization")
-            cls.disable()
+        except Exception as exc:
+            LOG.error(f"Failed to enable Cage Visualization: {exc}", display_in_ui=True)
+            asset_setup = runtime.cage_asset_setup
+            clipping_setup = runtime.cage_clipping_setup
+
+            # disable() only performs teardown for an active runtime. If setup
+            # failed before begin(), release the partially acquired resources
+            # directly. AssetSetup cleanup is run in finally in either case.
+            try:
+                if runtime.active:
+                    cls.disable(disable_property=False)
+                else:
+                    cls._remove_depsgraph_handler()
+                    cls._remove_draw_handler()
+                    cls._release_gpu_resources()
+                    cls._cleanup_temporary_collection()
+                    cls._restore_visibility()
+            except Exception as cleanup_exc:
+                LOG.error(
+                    f"Cage visualization rollback failed: {cleanup_exc}",
+                    display_in_ui=True,
+                )
+            finally:
+                for setup in (clipping_setup, asset_setup):
+                    if setup is None:
+                        continue
+                    try:
+                        setup.cleanup()
+                    except Exception as cleanup_exc:
+                        LOG.error(
+                            f"External asset rollback failed: {cleanup_exc}",
+                            display_in_ui=True,
+                        )
+                runtime.clear()
 
             return False
 
@@ -524,6 +554,7 @@ class CageVisualizationService:
 
         bake_objects = BakeObjects(
             target_object=target.object,
+            target_original=target.object,
             cage_object=cage,
             is_cage_generated=True,
             source_objects=target.source_object_list,

@@ -18,6 +18,7 @@ from ..services.modifier_injection import ModifierInjectionService
 from ..services.object_offset import ObjectOffset
 from ..services.parameter_service import ParameterService
 from .asset_external import AssetExternalService
+from .data_removal import MaterialRemoval
 
 LOG_SCOPE = "External Asset Setup Service"
 
@@ -60,12 +61,14 @@ class AssetExternalSetupBase:
         copy = prototype.active_material.copy()
 
         copy.use_nodes = True
+        if copy.node_tree is not None:
+            ModifierInjectionService.make_node_groups_local(copy.node_tree)
 
         try:
             yield copy
         finally:
             LOG.debug("Cleanup prototype material")
-            bpy.data.materials.remove(copy)
+            MaterialRemoval.remove_material(copy)
             prototype_materials = [s.material for s in prototype.material_slots if s.material is not None]
             for m in prototype_materials:
                 bpy.data.materials.remove(m)
@@ -83,13 +86,15 @@ class AssetExternalSetupBase:
         else:
             copy = prototype.active_material.copy()
             copy.use_nodes = True
+            if copy.node_tree is not None:
+                ModifierInjectionService.make_node_groups_local(copy.node_tree)
 
         try:
             yield PrototypeData(material=copy, obj=prototype)
         finally:
             LOG.debug("Cleanup prototype material")
             if copy:
-                bpy.data.materials.remove(copy)
+                MaterialRemoval.remove_material(copy)
 
             prototype_materials = [s.material for s in prototype.material_slots if s.material is not None]
             for m in prototype_materials:
@@ -99,14 +104,12 @@ class AssetExternalSetupBase:
             setup.cleanup()
 
     @staticmethod
-    def get_prototype_node(asset: AssetExtrenal, node_name: str) -> bpy.types.Node:
-        with bpy.data.libraries.load(str(asset.filepath), link=False) as (data_from, data_to):
-            if node_name in data_from.node_groups:
-                data_to.node_groups.append(node_name)
-
-        appended_node = bpy.data.node_groups.get(node_name)
-
-        return appended_node
+    def get_prototype_node(
+        asset: AssetExtrenal,
+        node_name: str,
+        setup: AssetSetup,
+    ) -> bpy.types.NodeTree:
+        return AssetExternalService.load_node_group(asset, node_name, setup)
 
     @staticmethod
     def _duplicate_object(obj: bpy.types.Object, instance: bool = False) -> bpy.types.Object:
@@ -127,12 +130,15 @@ class AssetExternalSetupBase:
     @staticmethod
     def _copy_material(prototype: bpy.types.Object, obj: bpy.types.Object, setup: AssetSetup) -> None:
         material = prototype.active_material
+        setup.temporary_materials.append(material)
 
         if material is None:
             return
             raise ExternalAssetSetupError("Custom baker prototype does not have an active material.")
 
         material_copy = material.copy()
+        if material_copy.use_nodes and material_copy.node_tree is not None:
+            ModifierInjectionService.make_node_groups_local(material_copy.node_tree)
 
         material_copy.name = f"UBK_TMP_{material.name}"
 
@@ -163,15 +169,14 @@ class AssetExternalBakeSetup(AssetExternalSetupBase):
     def prepare(cls, asset: AssetExtrenal, bake_objects: BakeObjects) -> AssetSetup:
         setup = AssetSetup()
 
-        prototype = AssetExternalService.load_prototype(asset, setup)
-
-        setup.temporary_objects.append(prototype)
-        proto_materials = [s.material for s in prototype.material_slots if s.material is not None]
-        for m in proto_materials:
-            LOG.debug(f"store prototype material : {m.name}")
-            setup.temporary_materials.append(m)
-
         try:
+            prototype = AssetExternalService.load_prototype(asset, setup)
+            setup.temporary_objects.append(prototype)
+            proto_materials = [s.material for s in prototype.material_slots if s.material is not None]
+            for m in proto_materials:
+                LOG.debug(f"store prototype material: {m.name}")
+                setup.temporary_materials.append(m)
+
             if bake_objects.selected_to_active:
                 duplicated_sources = []
                 for o in bake_objects.source_objects:
@@ -200,14 +205,10 @@ class AssetExternalBakeSetup(AssetExternalSetupBase):
 
             return setup
 
-        except Exception:
-            LOG.error("Preparation Failed", display_in_ui=True)
+        except Exception as exc:
+            LOG.error(f"External bake asset preparation failed: {exc}", display_in_ui=True)
             setup.cleanup()
-
-            # The prototype itself was appended from the
-            # external blend and must also be removed.
-            cls._remove_object(prototype)
-            raise RuntimeError
+            raise ExternalAssetSetupError("External bake asset preparation failed") from exc
 
 
 class AssetExternalCagePortalSetup(AssetExternalSetupBase):
@@ -225,13 +226,13 @@ class AssetExternalCagePortalSetup(AssetExternalSetupBase):
     ) -> AssetSetup:
         setup = AssetSetup()
 
-        prototype_portal = AssetExternalService.load_prototype(asset_portal, setup)
-        prototype_projection_cage = AssetExternalService.load_prototype(asset_projection_cage, setup)
-
-        setup.temporary_objects.append(prototype_portal)
-        setup.temporary_objects.append(prototype_projection_cage)
-
         try:
+            prototype_portal = AssetExternalService.load_prototype(asset_portal, setup)
+            setup.temporary_objects.append(prototype_portal)
+
+            prototype_projection_cage = AssetExternalService.load_prototype(asset_projection_cage, setup)
+            setup.temporary_objects.append(prototype_projection_cage)
+
             projection_cage = cls._prepare_projection_cage(
                 bake_objects.cage_object,
                 prototype_projection_cage,
@@ -264,14 +265,10 @@ class AssetExternalCagePortalSetup(AssetExternalSetupBase):
 
             return setup
 
-        except Exception:
-            LOG.error("Preparation Failed", display_in_ui=True)
+        except Exception as exc:
+            LOG.error(f"Cage portal preparation failed: {exc}", display_in_ui=True)
             setup.cleanup()
-
-            # The prototype itself was appended from the
-            # external blend and must also be removed.
-            cls._remove_object(prototype_portal)
-            raise RuntimeError
+            raise ExternalAssetSetupError("Cage portal preparation failed") from exc
 
     @classmethod
     def _prepare_projection_cage(
@@ -380,17 +377,15 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
         # ISSUE: Investigate why cage clipping is extremely slow -> it wasn't the case before
         setup = AssetSetup()
 
-        prototype_clipping = AssetExternalService.load_prototype(asset_clipping, setup)
-
-        setup.temporary_objects.append(prototype_clipping)
-
-        proto_materials = [s.material for s in prototype_clipping.material_slots if s.material is not None]
-
-        for m in proto_materials:
-            LOG.debug(f"store prototype material : {m.name}")
-            setup.temporary_materials.append(m)
-
         try:
+            prototype_clipping = AssetExternalService.load_prototype(asset_clipping, setup)
+            setup.temporary_objects.append(prototype_clipping)
+
+            proto_materials = [s.material for s in prototype_clipping.material_slots if s.material is not None]
+            for m in proto_materials:
+                LOG.debug(f"store prototype material: {m.name}")
+                setup.temporary_materials.append(m)
+
             setup.sources = bake_objects.source_objects
             setup.target = bake_objects.target_object
             setup.cage = bake_objects.cage_object
@@ -398,16 +393,16 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
             node = bpy.data.node_groups.get("SN_ClipRayDistance")
 
             if node is None:
-                node = cls.get_prototype_node(asset_clipping, "SN_ClipRayDistance")
+                node = cls.get_prototype_node(asset_clipping, "SN_ClipRayDistance", setup)
 
             cls._apply_cage_clipping_parameters(setup, node, max_ray_distance)
 
             return setup
 
-        except Exception:
-            LOG.error("Preparation Failed", display_in_ui=True)
+        except Exception as exc:
+            LOG.error(f"Cage clipping preparation failed: {exc}", display_in_ui=True)
             setup.cleanup()
-            raise RuntimeError
+            raise ExternalAssetSetupError("Cage clipping preparation failed") from exc
 
     @classmethod
     def _apply_cage_clipping_parameters(
@@ -458,7 +453,7 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
 
             # Add node to source node_tree
             for m in source_materials:
-                cls._add_node_to_material(m, node)
+                cls._add_node_to_material(m, node, setup)
 
             materials = list(set(materials + source_materials))
 
@@ -476,7 +471,12 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
         )
 
     @classmethod
-    def _add_node_to_material(cls, material: bpy.types.Material, node: bpy.types.NodeTree):
+    def _add_node_to_material(
+        cls,
+        material: bpy.types.Material,
+        node: bpy.types.NodeTree,
+        setup: AssetSetup,
+    ):
         LOG.debug(f"Add node {node.name} to material {material.name}")
         material.use_nodes = True
         node_tree = material.node_tree
@@ -485,6 +485,7 @@ class AssetExternalCageClippingSetup(AssetExternalSetupBase):
             new_node = node_tree.nodes.new(type="ShaderNodeGroup")
             new_node.node_tree = node
             new_node.name = node.name
+            setup.temporary_nodes.append((node_tree, new_node.name))
         else:
             new_node = node_tree.nodes.new(type=node.bl_idname)
             for i, input_sock in enumerate(node.inputs):
@@ -527,11 +528,10 @@ class AssetExternalCageSkewRemesherSetup(AssetExternalSetupBase):
     ) -> AssetSetup:
         setup = AssetSetup()
 
-        prototype_remesher = AssetExternalService.load_prototype(asset_remesher, setup)
-
-        setup.temporary_objects.append(prototype_remesher)
-
         try:
+            prototype_remesher = AssetExternalService.load_prototype(asset_remesher, setup)
+            setup.temporary_objects.append(prototype_remesher)
+
             setup.target = cls._prepare_skew_object(target_object, prototype_remesher, setup, copy)
 
             cls._apply_cage_skew_parameters(
@@ -540,14 +540,10 @@ class AssetExternalCageSkewRemesherSetup(AssetExternalSetupBase):
 
             return setup
 
-        except Exception:
-            LOG.error("Preparation Failed", display_in_ui=True)
+        except Exception as exc:
+            LOG.error(f"Skew remesher preparation failed: {exc}", display_in_ui=True)
             setup.cleanup()
-
-            # NOTE: The prototype itself was appended from the
-            # external blend and must also be removed.
-            cls._remove_object(prototype_remesher)
-            raise RuntimeError
+            raise ExternalAssetSetupError("Skew remesher preparation failed") from exc
 
     @classmethod
     def _prepare_skew_object(
