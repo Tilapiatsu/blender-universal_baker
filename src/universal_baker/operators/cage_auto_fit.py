@@ -27,6 +27,14 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
         subtype="DISTANCE",
         description="Ignore sources farther than this above the target (0 = target diagonal)",
     )
+    fold_limit: FloatProperty(
+        name="Fold Limit",
+        default=0.5,
+        min=0.0,
+        max=1.0,
+        description="Cap the offset in concave areas to this fraction of the distance where neighbouring "
+        "offset points would cross. 0 = off",
+    )
     slope: FloatProperty(
         name="Max Slope",
         default=1.0,
@@ -65,8 +73,9 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             "samples_level",
             "margin_ratio",
             "search_distance",
-            "optimize_offset",
             "slope",
+            "fold_limit",
+            "optimize_offset",
             "verify",
         ):
             col.prop(self, name)
@@ -79,6 +88,7 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             margin_ratio=self.margin_ratio,
             search_distance=self.search_distance,
             slope=self.slope,
+            fold_limit=self.fold_limit,
             optimize_offset=self.optimize_offset,
             verify=self.verify,
         )
@@ -98,8 +108,9 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
                 "Raise the margin or the sampling."
             )
         self.info(
-            f"Cage extrusion = {result.extrusion:.4f} "
-            f"({result.used}/{result.samples} samples used, search distance {result.cap:.3f}, {result.passes} pass(es))"
+            f"Cage extrusion = {result.extrusion:.4f} ({result.used}/{result.samples} samples, "
+            f"search {result.cap:.3f}, conflicts {result.conflicts}/{result.fold_conflicts} fold, "
+            f"{result.passes} pass(es))"
         )
         return {"FINISHED"}
 
