@@ -27,14 +27,6 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
         subtype="DISTANCE",
         description="Ignore sources farther than this above the target (0 = target diagonal)",
     )
-    fold_limit: FloatProperty(
-        name="Fold Limit",
-        default=0.5,
-        min=0.0,
-        max=1.0,
-        description="Cap the offset in concave areas to this fraction of the distance where neighbouring "
-        "offset points would cross. 0 = off",
-    )
     slope: FloatProperty(
         name="Max Slope",
         default=1.0,
@@ -51,6 +43,28 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
         name="Verify",
         default=True,
         description="Check the evaluated cage against the sources and widen the margin if needed",
+    )
+    fold_limit: FloatProperty(
+        name="Fold Limit",
+        default=0.5,
+        min=0.0,
+        max=1.0,
+        description="Cap the offset in concave areas to this fraction of the distance where neighbouring "
+        "offset points would cross. 0 = off",
+    )
+    occlusion: FloatProperty(
+        name="Occlusion Limit",
+        default=0.0,
+        min=0.0,
+        max=1.0,
+        description="Limit the offset to this fraction of the free room measured above the cleared position "
+        "with a cone of rays. 0 = off",
+    )
+    cone_angle: FloatProperty(name="Cone Angle", default=25.0, min=5.0, max=60.0)
+    debug: BoolProperty(
+        name="Debug Weights",
+        default=False,
+        description="Write UBK_DBG_CLEARANCE / UPPER / RESULT vertex groups to inspect the solver in Weight Paint",
     )
 
     @classmethod
@@ -74,9 +88,12 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             "margin_ratio",
             "search_distance",
             "slope",
+            "occlusion",
+            "cone_angle",
             "fold_limit",
             "optimize_offset",
             "verify",
+            "debug",
         ):
             col.prop(self, name)
         col.label(text="Existing UBK_OFFSET weights will be overwritten.", icon="INFO")
@@ -89,8 +106,11 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             search_distance=self.search_distance,
             slope=self.slope,
             fold_limit=self.fold_limit,
+            occlusion=self.occlusion,
+            cone_angle=self.cone_angle,
             optimize_offset=self.optimize_offset,
             verify=self.verify,
+            debug=self.debug,
         )
         try:
             result = CageAutoFitService.fit(context, target, params)
@@ -109,7 +129,7 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             )
         self.info(
             f"Cage extrusion = {result.extrusion:.4f} ({result.used}/{result.samples} samples, "
-            f"search {result.cap:.3f}, conflicts {result.conflicts}/{result.fold_conflicts} fold, "
+            f"search {result.cap:.3f}, {result.lowered} vertices lowered, {result.conflicts} conflicts, "
             f"{result.passes} pass(es))"
         )
         return {"FINISHED"}

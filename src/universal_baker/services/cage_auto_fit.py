@@ -11,23 +11,27 @@ from ..constant import LOG, OFFSET_VERTEX_GROUP_NAME
 
 ABS_MARGIN_RATIO = 0.001  # fraction of the target bounding-box diagonal
 WEIGHT_LEVELS = 255
-LAYER_TOL = 0.02  # fraction of the search cap: hits this close belong to the same layer
-CEILING_MARGIN = 0.15  # fraction of the free gap kept between the cage and the opposing surface
-MAX_HITS = 8
+COS_MIN = 0.3  # below this the source face is ~parallel to the displacement
+COS_FACING = 0.5  # occlusion rays only count surfaces facing them (n.ray < -COS_FACING)
 AUTO_CAP_FACTOR = 3.0  # x median nearest distance
 AUTO_CAP_FLOOR = 0.02  # fraction of the target diagonal
+DEBUG_PREFIX = "UBK_DBG_"
 
 
 @dataclass(slots=True)
 class CageFitParams:
     samples_level: int = 2
     margin_ratio: float = 0.05
-    search_distance: float = 0.0
-    slope: float = 1.0
-    fold_limit: float = 0.5  # NEW: fraction of the fold distance; 0 = off
+    search_distance: float = 0.0  # 0 = automatic
+    slope: float = 1.0  # max offset change per unit of surface length
+    fold_limit: float = 0.5  # 0 = off. Fraction of the distance where concave neighbours cross
+    occlusion: float = 0.0  # 0 = off. Fraction of the free room above the clearance that may be used
+    cone_angle: float = 25.0  # degrees
+    cone_rays: int = 8
     optimize_offset: bool = True
     verify: bool = True
-    max_passes: int = 6
+    max_passes: int = 4
+    debug: bool = False
 
 
 @dataclass(slots=True)
@@ -35,8 +39,8 @@ class CageFitResult:
     extrusion: float
     samples: int
     used: int
-    conflicts: int
-    fold_conflicts: int  # NEW
+    lowered: int  # vertices pulled down by an upper limit
+    conflicts: int  # vertices where an upper limit is below the clearance (clearance wins)
     cap: float
     overlaps: int
     passes: int
@@ -44,12 +48,10 @@ class CageFitResult:
 
 @dataclass(slots=True)
 class _Samples:
-    lo: np.ndarray  # hard lower bound (local units): clear the owned surface
-    want: np.ndarray  # preferred value
-    hi: np.ndarray  # hard upper bound: stay below the opposing surface (inf = none)
+    required: np.ndarray  # world distance along the displacement direction, >= 0
+    scale: np.ndarray  # world length of a unit local displacement (per sample)
     used: np.ndarray
     cap: float
-    conflicts: int
     per_tri: int
     tris: np.ndarray
     tri_poly: np.ndarray
@@ -58,8 +60,10 @@ class _Samples:
     n_verts: int
     n_polys: int
     target_bvh: BVHTree
-    mean_scale: float
-    fold: np.ndarray  # per vertex, local units: distance at which concave neighbours cross
+    vpos_w: np.ndarray  # per vertex
+    vdir: np.ndarray
+    vscale: np.ndarray
+    fold: np.ndarray  # per vertex, local units: distance where concave neighbours cross
 
 
 class CageAutoFitService:
@@ -71,19 +75,28 @@ class CageAutoFitService:
         diag = max(target.object.dimensions.length, 1e-6)
         abs_margin = ABS_MARGIN_RATIO * diag
 
-        s = cls._sample_target(target.object, source_bvh, params, diag, abs_margin)
+        s = cls._sample_target(target.object, source_bvh, params, diag)
         used = int(s.used.sum())
         if used == 0:
             return None  # nothing related to the target, leave everything untouched
 
-        abs_local = abs_margin / s.mean_scale
-        cap_local = s.cap / s.mean_scale
+        mean_scale = float(s.scale.mean())
+        abs_local = abs_margin / mean_scale
+        cap_local = s.cap / mean_scale
 
-        d, lo, hi, fold_conflicts = cls._vertex_state(s, params.optimize_offset, params.fold_limit)
+        base = cls._base_distances(s, params.margin_ratio, abs_margin, params.optimize_offset)
+        lowered = conflicts = 0
+        hi = cap = base
         if params.optimize_offset:
-            d = cls._project(d, lo, hi, s.edges, s.edge_len, params.slope)
+            d = cls._raise_with_slope(base, s.edges, s.edge_len, params.slope)  # smooth clearance field
+            hi, cap, conflicts = cls._upper_bound(s, base, params, source_bvh)
+            lowered = int((d > hi + 1e-12).sum())
+            d = cls._project(np.minimum(d, hi), base, hi, s.edges, s.edge_len, params.slope)
+        else:
+            d = base
 
         overlaps, passes, extrusion = 0, 0, 0.0
+        lo = base
         for passes in range(1, params.max_passes + 1):
             extrusion, weights = cls._to_weights(d)
             cls._apply(context, target, extrusion, weights)
@@ -100,7 +113,12 @@ class CageAutoFitService:
             d, lo, hi = cls._adjust(s, d, lo, hi, raise_t, lower_t, abs_local, cap_local)
             d = cls._project(d, lo, hi, s.edges, s.edge_len, params.slope)
 
-        return CageFitResult(extrusion, len(s.lo), used, s.conflicts, fold_conflicts, s.cap, overlaps, passes)
+        cls._write_debug(
+            target.object,
+            {"CLEARANCE": base, "UPPER": cap, "RESULT": d} if params.debug else None,
+            extrusion,
+        )
+        return CageFitResult(extrusion, len(s.required), used, lowered, conflicts, s.cap, overlaps, passes)
 
     # ------------------------------------------------------------------ geometry
 
@@ -138,7 +156,7 @@ class CageAutoFitService:
         return bvh, normals
 
     @classmethod
-    def _sample_target(cls, obj, source_bvh: BVHTree, p: CageFitParams, diag: float, abs_margin: float) -> _Samples:
+    def _sample_target(cls, obj, source_bvh: BVHTree, p: CageFitParams, diag: float) -> _Samples:
         mesh = obj.data
         mesh.calc_loop_triangles()
         n_v, n_t = len(mesh.vertices), len(mesh.loop_triangles)
@@ -157,8 +175,10 @@ class CageAutoFitService:
         edges = np.empty(len(mesh.edges) * 2, dtype=np.int64)
         mesh.edges.foreach_get("vertices", edges)
         edges = edges.reshape(-1, 2)
-        edge_len = np.linalg.norm(co[edges[:, 1]] - co[edges[:, 0]], axis=1)
+        edge_vec = co[edges[:, 1]] - co[edges[:, 0]]
+        edge_len = np.linalg.norm(edge_vec, axis=1)
 
+        # Barycentric lattice: level 0 = corners, 1 = + edge midpoints, 2 = 10 points, ...
         k = p.samples_level + 1
         bary = np.array([(i / k, j / k, (k - i - j) / k) for i in range(k + 1) for j in range(k + 1 - i)])
         u, v, w = (bary[:, i][None, :, None] for i in range(3))
@@ -168,7 +188,7 @@ class CageAutoFitService:
         nor = (u * na + v * nb + w * nc).reshape(-1, 3)
         nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-12)
 
-        # Local-space displacement -> world displacement is M3 @ n_local.
+        # The modifier displaces in local space: world displacement = M3 @ n_local.
         mw = np.array(obj.matrix_world)
         m3, t3 = mw[:3, :3], mw[:3, 3]
         pos_w = pos @ m3.T + t3
@@ -177,13 +197,15 @@ class CageAutoFitService:
         dirs = disp / scale[:, None]
         n = len(pos_w)
 
-        # --- 1. Nearest distance: only to find the search cap and drop unrelated samples ---
+        # --- Nearest source surface owns each sample ---
         search_max = p.search_distance if p.search_distance > 0 else diag
+        locs = np.zeros((n, 3))
+        nrms = np.zeros((n, 3))
         dist = np.full(n, np.inf)
         for i, q in enumerate(pos_w.tolist()):
             h = source_bvh.find_nearest(q, search_max)
             if h[0] is not None:
-                dist[i] = h[3]
+                locs[i], nrms[i], dist[i] = h[0], h[1], h[3]
         found = np.isfinite(dist)
         if p.search_distance > 0:
             cap = p.search_distance
@@ -193,60 +215,23 @@ class CageAutoFitService:
             cap = search_max
         used = found & (dist <= cap)
 
-        # --- 2. Walk the displacement line: surfaces leaving a solid (floors) / entering one (obstructions) ---
-        lo_w = np.zeros(n)
-        want_w = np.zeros(n)
-        hi_w = np.full(n, np.inf)
-        conflicts = 0
-        step = max(1e-6 * cap, 1e-9)
-        layer_tol = LAYER_TOL * cap
-        pw, dw = pos_w.tolist(), dirs.tolist()
-        ratio = p.margin_ratio
+        # Source treated as two-sided: orient its normal toward the displacement direction.
+        to_src = locs - pos_w
+        nrms *= np.where(np.einsum("ij,ij->i", nrms, dirs) < 0.0, -1.0, 1.0)[:, None]
+        cos = np.einsum("ij,ij->i", nrms, dirs)
+        plane = np.einsum("ij,ij->i", to_src, nrms)
+        point = np.einsum("ij,ij->i", to_src, dirs)
+        height = np.where(cos > COS_MIN, plane / np.maximum(cos, COS_MIN), point)
+        required = np.where(used, np.maximum(height, 0.0), 0.0)
 
-        for i in np.nonzero(used)[0].tolist():
-            px, py, pz = pw[i]
-            dx, dy, dz = dw[i]
-            ox, oy, oz = px - dx * cap, py - dy * cap, pz - dz * cap  # start `cap` below the sample
-            remaining, t_off = 2.0 * cap, -cap
-            exits, enters = [], []
-            for _ in range(MAX_HITS):
-                h = source_bvh.ray_cast((ox, oy, oz), (dx, dy, dz), remaining)
-                if h[0] is None:
-                    break
-                t = t_off + h[3]
-                nd = h[1][0] * dx + h[1][1] * dy + h[1][2] * dz
-                (enters if nd < 0.0 else exits).append(t)  # orientation only, no angle threshold
-                adv = h[3] + step
-                ox, oy, oz = ox + dx * adv, oy + dy * adv, oz + dz * adv
-                remaining -= adv
-                t_off += adv
-                if remaining <= 0.0:
-                    break
+        # --- Per-vertex data for the upper limits ---
+        vdisp = nrm @ m3.T
+        vscale = np.maximum(np.linalg.norm(vdisp, axis=1), 1e-12)
+        vdir = vdisp / vscale[:, None]
+        vpos_w = co @ m3.T + t3
 
-            if not exits:
-                used[i] = False
-                continue
-
-            t_near = min(exits, key=abs)  # owned surface
-            layer = [t for t in exits if 0.0 <= t - t_near <= layer_tol]  # coincident duplicate layers only
-            t_top = max(layer + [t_near])
-            h_top = max(t_top, 0.0)
-            lo_i = h_top * (1.0 + ratio) + abs_margin
-
-            above = [t for t in enters if t > max(t_top + layer_tol, 0.0)]
-            hi_i = np.inf
-            if above:
-                gap = min(above) - h_top
-                hi_i = h_top + gap * (1.0 - CEILING_MARGIN)
-                if hi_i < lo_i:  # the owned floor wins, the opposing surface is too close
-                    hi_i = lo_i
-                    conflicts += 1
-            lo_w[i], want_w[i], hi_w[i] = lo_i, lo_i, hi_i
-
-        # --- 3. Fold distance: where concave neighbouring offset points would cross (local space) ---
-        edge_vec = co[edges[:, 1]] - co[edges[:, 0]]
-        d_nrm = nrm[edges[:, 1]] - nrm[edges[:, 0]]
-        denom = np.einsum("ij,ij->i", edge_vec, d_nrm)
+        # Fold distance: where concave neighbouring offset points would cross (local space).
+        denom = np.einsum("ij,ij->i", edge_vec, nrm[edges[:, 1]] - nrm[edges[:, 0]])
         concave = denom < -1e-12
         crossing = np.full(len(edges), np.inf)
         crossing[concave] = -np.einsum("ij,ij->i", edge_vec[concave], edge_vec[concave]) / denom[concave]
@@ -255,70 +240,120 @@ class CageAutoFitService:
         np.minimum.at(fold, edges[:, 1], crossing)
 
         target_tris = tris[:, ::-1] if np.linalg.det(m3) < 0.0 else tris
-        target_bvh = BVHTree.FromPolygons((co @ m3.T + t3).tolist(), target_tris.tolist(), all_triangles=True)
+        target_bvh = BVHTree.FromPolygons((vpos_w).tolist(), target_tris.tolist(), all_triangles=True)
 
         return _Samples(
-            lo_w / scale,
-            want_w / scale,
-            hi_w / scale,
-            used,
-            cap,
-            conflicts,
-            len(bary),
-            tris,
-            tri_poly,
-            edges,
-            edge_len,
-            n_v,
-            len(mesh.polygons),
-            target_bvh,
-            float(scale.mean()),
-            fold,
+            required=required,
+            scale=scale,
+            used=used,
+            cap=cap,
+            per_tri=len(bary),
+            tris=tris,
+            tri_poly=tri_poly,
+            edges=edges,
+            edge_len=edge_len,
+            n_verts=n_v,
+            n_polys=len(mesh.polygons),
+            target_bvh=target_bvh,
+            vpos_w=vpos_w,
+            vdir=vdir,
+            vscale=vscale,
+            fold=fold,
         )
 
     # ------------------------------------------------------------------ solving
 
     @staticmethod
-    def _vertex_state(s: _Samples, optimize: bool, fold_limit: float):
+    def _base_distances(s: _Samples, margin_ratio, abs_margin, optimize) -> np.ndarray:
+        """Hard clearance per vertex: max over every polygon touching it (valid under interpolation)."""
+        d_local = (s.required * (1.0 + margin_ratio) + abs_margin) / s.scale
         if not optimize:
-            d = np.full(s.n_verts, float(s.want.max()))
-            return d, d.copy(), d.copy(), 0
+            return np.full(s.n_verts, float(d_local.max()))
+        tri_max = d_local.reshape(-1, s.per_tri).max(axis=1)
+        poly_max = np.zeros(s.n_polys)
+        np.maximum.at(poly_max, s.tri_poly, tri_max)
+        base = np.zeros(s.n_verts)
+        np.maximum.at(base, s.tris.ravel(), np.repeat(poly_max[s.tri_poly], 3))
+        return base
 
-        def reduce(values, ufunc, init):
-            per_tri = ufunc.reduce(values.reshape(-1, s.per_tri), axis=1)
-            poly = np.full(s.n_polys, init)
-            ufunc.at(poly, s.tri_poly, per_tri)
-            out = np.full(s.n_verts, init)
-            ufunc.at(out, s.tris.ravel(), np.repeat(poly[s.tri_poly], 3))
-            return out
+    @classmethod
+    def _upper_bound(cls, s: _Samples, base: np.ndarray, p: CageFitParams, source_bvh: BVHTree):
+        cap = np.full(s.n_verts, np.inf)
+        if p.fold_limit > 0.0:
+            cap = np.minimum(cap, s.fold * p.fold_limit)
+        if p.occlusion > 0.0:
+            cap = np.minimum(cap, cls._occlusion_cap(s, base, p, source_bvh))
+        hi = np.maximum(base, cap)  # the hard clearance always wins
+        return hi, cap, int((cap < base).sum())
 
-        lo = reduce(s.lo, np.maximum, 0.0)
-        want = reduce(s.want, np.maximum, 0.0)
-        hi = reduce(s.hi, np.minimum, np.inf)
+    @staticmethod
+    def _occlusion_cap(s: _Samples, base: np.ndarray, p: CageFitParams, source_bvh: BVHTree) -> np.ndarray:
+        """base + occlusion * free room above the cleared position (robust low percentile over a cone)."""
+        n = s.n_verts
+        start = s.vpos_w + s.vdir * (base * s.vscale)[:, None]
 
-        fold_conflicts = 0
-        if fold_limit > 0.0:
-            fold = s.fold * fold_limit
-            fold_conflicts = int((lo > fold).sum())  # floors that cannot be cleared without folding
-            hi = np.minimum(hi, fold)
+        helper = np.zeros((n, 3))
+        flat = np.abs(s.vdir[:, 0]) < 0.9
+        helper[flat, 0] = 1.0
+        helper[~flat, 1] = 1.0
+        tangent = np.cross(s.vdir, helper)
+        tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-12)
+        bitangent = np.cross(s.vdir, tangent)
 
-        hi = np.maximum(hi, lo)  # floors always win
-        return np.clip(want, lo, hi), lo, hi, fold_conflicts
+        k = max(p.cone_rays, 1)
+        polar = np.concatenate(([0.0], np.radians(p.cone_angle) * np.sqrt((np.arange(k) + 0.5) / k)))
+        azim = np.concatenate(([0.0], np.arange(k) * 2.399963))
+        rays = np.cos(polar)[None, :, None] * s.vdir[:, None, :] + np.sin(polar)[None, :, None] * (
+            np.cos(azim)[None, :, None] * tangent[:, None, :] + np.sin(azim)[None, :, None] * bitangent[:, None, :]
+        )
+
+        used_tri = s.used.reshape(-1, s.per_tri).any(axis=1)
+        vertex_used = np.zeros(n, dtype=bool)
+        vertex_used[s.tris[used_tri].ravel()] = True
+
+        room = np.full((n, k + 1), np.inf)
+        starts, ray_list, cos_polar = start.tolist(), rays.tolist(), np.cos(polar)
+        for i in np.nonzero(vertex_used)[0].tolist():
+            for j in range(k + 1):
+                d = ray_list[i][j]
+                h = source_bvh.ray_cast(starts[i], d, s.cap)
+                if h[0] is None:
+                    continue
+                nd = h[1][0] * d[0] + h[1][1] * d[1] + h[1][2] * d[2]
+                if nd < -COS_FACING:  # only surfaces facing the cage
+                    room[i, j] = h[3] * cos_polar[j]  # room along the displacement direction
+
+        second = np.partition(room, 1, axis=1)[:, 1]  # needs two rays to agree
+        return base + p.occlusion * second / s.vscale
+
+    @staticmethod
+    def _raise_with_slope(d, edges, edge_len, slope, max_iters: int = 200) -> np.ndarray:
+        """d[a] >= d[b] - slope * len(a, b). Only raises values."""
+        a, b = edges[:, 0], edges[:, 1]
+        drop = slope * edge_len
+        for _ in range(max_iters):
+            new = d.copy()
+            np.maximum.at(new, a, d[b] - drop)
+            np.maximum.at(new, b, d[a] - drop)
+            if float((new - d).max()) < 1e-9:
+                break
+            d = new
+        return d
 
     @staticmethod
     def _project(d, lo, hi, edges, edge_len, slope, iters: int = 60) -> np.ndarray:
-        """Slope limit in both directions, hard bounds always respected (lo <= d <= hi)."""
+        """Slope limit in both directions, hard bounds respected (lo <= d <= hi)."""
         a, b = edges[:, 0], edges[:, 1]
         drop = slope * edge_len
         for _ in range(iters):
             new = d.copy()
-            np.maximum.at(new, a, d[b] - drop)  # raise toward neighbours...
+            np.maximum.at(new, a, d[b] - drop)
             np.maximum.at(new, b, d[a] - drop)
-            new = np.minimum(new, hi)  # ...but never through the ceiling
+            new = np.minimum(new, hi)
             low = new.copy()
-            np.minimum.at(low, a, new[b] + drop)  # lower toward neighbours (concave areas)...
+            np.minimum.at(low, a, new[b] + drop)
             np.minimum.at(low, b, new[a] + drop)
-            new = np.maximum(low, lo)  # ...but never into the owned surface
+            new = np.maximum(low, lo)
             if float(np.abs(new - d).max()) < 1e-9:
                 d = new
                 break
@@ -346,16 +381,28 @@ class CageAutoFitService:
             hi = np.maximum(hi, lo)
         return np.clip(d, lo, hi), lo, hi
 
-    # ------------------------------------------------------------------ apply / verify
+    # ------------------------------------------------------------------ apply / verify / debug
 
-    @classmethod
-    def _apply(cls, context, target, extrusion: float, weights: np.ndarray) -> None:
-        obj = target.object
-        group = obj.vertex_groups.get(OFFSET_VERTEX_GROUP_NAME) or obj.vertex_groups.new(name=OFFSET_VERTEX_GROUP_NAME)
-        levels = np.rint(weights * WEIGHT_LEVELS).astype(np.int32)
+    @staticmethod
+    def _write_group(obj, name: str, weights: np.ndarray) -> None:
+        group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+        levels = np.rint(np.clip(weights, 0.0, 1.0) * WEIGHT_LEVELS).astype(np.int32)
         for level in np.unique(levels):  # at most 256 calls
             group.add(np.nonzero(levels == level)[0].tolist(), float(level) / WEIGHT_LEVELS, "REPLACE")
 
+    @classmethod
+    def _write_debug(cls, obj, fields: dict[str, np.ndarray] | None, extrusion: float) -> None:
+        for group in [g for g in obj.vertex_groups if g.name.startswith(DEBUG_PREFIX)]:
+            obj.vertex_groups.remove(group)
+        if not fields:
+            return
+        for name, values in fields.items():  # each shown as a fraction of the extrusion, white = unbounded
+            frac = np.where(np.isfinite(values), values, extrusion) / max(extrusion, 1e-12)
+            cls._write_group(obj, DEBUG_PREFIX + name, frac)
+
+    @classmethod
+    def _apply(cls, context, target, extrusion: float, weights: np.ndarray) -> None:
+        cls._write_group(target.object, OFFSET_VERTEX_GROUP_NAME, weights)
         target.settings_cage.cage_extrusion = extrusion  # fires the existing update callbacks
         target.ensure_cage_object()  # re-applies modifier parameters
         context.view_layer.update()
@@ -401,7 +448,7 @@ class CageAutoFitService:
         for ci, si in pairs:
             n_c = c_norm[ci]
             same_side = float(src_normals[si] @ n_c) >= 0.0  # source faces like the cage -> cage is inside it
-            h = s.target_bvh.ray_cast(c_cent[ci].tolist(), (-n_c).tolist(), reach)  # back along the displacement
+            h = s.target_bvh.ray_cast(c_cent[ci].tolist(), (-n_c).tolist(), reach)
             if h[0] is None:
                 h = s.target_bvh.find_nearest(c_cent[ci].tolist())
             if h[0] is not None:
