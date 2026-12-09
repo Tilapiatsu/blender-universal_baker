@@ -27,7 +27,13 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
         subtype="DISTANCE",
         description="Ignore sources farther than this above the target (0 = target diagonal)",
     )
-    smooth_iterations: IntProperty(name="Smoothing", default=2, min=0, max=20)
+    slope: FloatProperty(
+        name="Max Slope",
+        default=1.0,
+        min=0.1,
+        max=5.0,
+        description="How fast the offset may change over the surface. Lower = smoother cage, but farther from the sources",
+    )
     optimize_offset: BoolProperty(
         name="Optimize Offset Weights",
         default=True,
@@ -60,7 +66,7 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             "margin_ratio",
             "search_distance",
             "optimize_offset",
-            "smooth_iterations",
+            "slope",
             "verify",
         ):
             col.prop(self, name)
@@ -72,7 +78,7 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             samples_level=self.samples_level,
             margin_ratio=self.margin_ratio,
             search_distance=self.search_distance,
-            smooth_iterations=self.smooth_iterations,
+            slope=self.slope,
             optimize_offset=self.optimize_offset,
             verify=self.verify,
         )
@@ -91,7 +97,10 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
                 f"Cage still intersects the sources ({result.overlaps} triangle pairs). "
                 "Raise the margin or the sampling."
             )
-        self.info(f"Cage extrusion = {result.extrusion:.4f} ({result.samples} samples, {result.passes} pass(es))")
+        self.info(
+            f"Cage extrusion = {result.extrusion:.4f} "
+            f"({result.used}/{result.samples} samples used, search distance {result.cap:.3f}, {result.passes} pass(es))"
+        )
         return {"FINISHED"}
 
 

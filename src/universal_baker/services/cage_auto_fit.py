@@ -11,78 +11,86 @@ from ..constant import LOG, OFFSET_VERTEX_GROUP_NAME
 
 ABS_MARGIN_RATIO = 0.001  # fraction of the target bounding-box diagonal
 WEIGHT_LEVELS = 255
+COS_MIN = 0.3  # below this the source face is ~parallel to the displacement
+AUTO_CAP_FACTOR = 3.0  # x median nearest distance
+AUTO_CAP_FLOOR = 0.02  # fraction of the target diagonal
 
 
 @dataclass(slots=True)
 class CageFitParams:
     samples_level: int = 2
     margin_ratio: float = 0.05
-    search_distance: float = 0.0  # 0 = target bounding-box diagonal
-    smooth_iterations: int = 2
+    search_distance: float = 0.0  # 0 = automatic
+    slope: float = 1.0  # max offset change per unit of surface length
     optimize_offset: bool = True
     verify: bool = True
-    max_passes: int = 4
+    max_passes: int = 6
 
 
 @dataclass(slots=True)
 class CageFitResult:
     extrusion: float
     samples: int
-    hits: int
+    used: int
+    cap: float
     overlaps: int
     passes: int
 
 
 @dataclass(slots=True)
 class _Samples:
-    required: np.ndarray  # world distance along displacement dir (>= 0)
+    required: np.ndarray  # world distance along the displacement direction, >= 0
     scale: np.ndarray  # world length of a unit local displacement
-    hit: np.ndarray
+    used: np.ndarray
+    cap: float
     per_tri: int
     tris: np.ndarray
     tri_poly: np.ndarray
     edges: np.ndarray
+    edge_len: np.ndarray
     n_verts: int
     n_polys: int
+    target_bvh: BVHTree
 
 
 class CageAutoFitService:
     @classmethod
     def fit(cls, context, target, params: CageFitParams) -> CageFitResult | None:
-        sources = target.source_object_list
         depsgraph = context.evaluated_depsgraph_get()
-        bvh = cls._source_bvh(depsgraph, sources)
+        source_bvh = cls._source_bvh(depsgraph, target.source_object_list)
 
         diag = max(target.object.dimensions.length, 1e-6)
         abs_margin = ABS_MARGIN_RATIO * diag
-        search = params.search_distance or diag
 
-        samples = cls._sample_target(target.object, bvh, params.samples_level, search)
-        hits = int(samples.hit.sum())
-        if hits == 0:
-            return None  # nothing within range, don't touch anything
+        s = cls._sample_target(target.object, source_bvh, params.samples_level, params.search_distance, diag)
+        used = int(s.used.sum())
+        if used == 0:
+            return None  # nothing related to the target found, leave everything untouched
 
-        margin_ratio = params.margin_ratio
-        overlaps = 0
-        passes = 0
-        extrusion = 0.0
+        mean_scale = float(s.scale.mean())
+        abs_local = abs_margin / mean_scale
+        cap_local = s.cap / mean_scale
 
+        vert_d = cls._vertex_distances(s, params.margin_ratio, abs_margin, params.slope, params.optimize_offset)
+
+        overlaps, passes, extrusion = 0, 0, 0.0
         for passes in range(1, params.max_passes + 1):
-            extrusion, weights = cls._solve(
-                samples, margin_ratio, abs_margin, params.smooth_iterations, params.optimize_offset
-            )
+            extrusion, weights = cls._to_weights(vert_d)
             cls._apply(context, target, extrusion, weights)
 
             if not params.verify:
                 break
-            overlaps = cls._count_overlaps(context, target, bvh)
-            LOG.debug(f"Cage fit pass {passes}: extrusion={extrusion:.5f}, overlaps={overlaps}")
-            if overlaps == 0:
+            centroids = cls._overlap_centroids(context, target, source_bvh)
+            overlaps = len(centroids)
+            LOG.debug(f"Cage fit pass {passes}: extrusion={extrusion:.5f}, overlapping cage triangles={overlaps}")
+            if overlaps == 0 or passes == params.max_passes:
                 break
-            margin_ratio = margin_ratio * 2.0 + 0.05
-            abs_margin *= 2.0
+            if params.optimize_offset:
+                vert_d = cls._grow(s, vert_d, centroids, abs_local, cap_local, params.slope)
+            else:
+                vert_d = vert_d * 1.25
 
-        return CageFitResult(extrusion, len(samples.required), hits, overlaps, passes)
+        return CageFitResult(extrusion, len(s.required), used, s.cap, overlaps, passes)
 
     # ------------------------------------------------------------------ geometry
 
@@ -112,7 +120,7 @@ class CageAutoFitService:
         return BVHTree.FromPolygons(np.concatenate(verts).tolist(), np.concatenate(tris).tolist(), all_triangles=True)
 
     @classmethod
-    def _sample_target(cls, obj, bvh: BVHTree, level: int, search: float) -> _Samples:
+    def _sample_target(cls, obj, source_bvh: BVHTree, level: int, search: float, diag: float) -> _Samples:
         mesh = obj.data
         mesh.calc_loop_triangles()
         n_v, n_t = len(mesh.vertices), len(mesh.loop_triangles)
@@ -130,6 +138,8 @@ class CageAutoFitService:
         mesh.loop_triangles.foreach_get("polygon_index", tri_poly)
         edges = np.empty(len(mesh.edges) * 2, dtype=np.int64)
         mesh.edges.foreach_get("vertices", edges)
+        edges = edges.reshape(-1, 2)
+        edge_len = np.linalg.norm(co[edges[:, 1]] - co[edges[:, 0]], axis=1)
 
         # Barycentric lattice: level 0 = corners, 1 = + edge midpoints, 2 = 10 points, ...
         k = level + 1
@@ -141,57 +151,101 @@ class CageAutoFitService:
         nor = (u * na + v * nb + w * nc).reshape(-1, 3)
         nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-12)
 
-        # The modifier displaces in local space, so the world displacement is M3 @ n_local.
+        # The modifier displaces in local space: world displacement = M3 @ n_local.
         mw = np.array(obj.matrix_world)
-        pos_w = pos @ mw[:3, :3].T + mw[:3, 3]
-        disp = nor @ mw[:3, :3].T
+        m3, t3 = mw[:3, :3], mw[:3, 3]
+        pos_w = pos @ m3.T + t3
+        disp = nor @ m3.T
         scale = np.maximum(np.linalg.norm(disp, axis=1), 1e-12)
         dirs = disp / scale[:, None]
 
-        # Ray from `search` above the sample back to it: first hit = outermost source surface.
-        starts = (pos_w + dirs * search).tolist()
-        backs = (-dirs).tolist()
-        required = np.zeros(len(starts))
-        hit = np.zeros(len(starts), dtype=bool)
-        for i in range(len(starts)):
-            h = bvh.ray_cast(starts[i], backs[i], search)
+        # --- Nearest source surface for every sample (ownership) ---
+        n = len(pos_w)
+        locs = np.zeros((n, 3))
+        nrms = np.zeros((n, 3))
+        dist = np.full(n, np.inf)
+        search_max = search if search > 0 else diag
+        for i, p in enumerate(pos_w.tolist()):
+            h = source_bvh.find_nearest(p, search_max)
             if h[0] is not None:
-                required[i] = search - h[3]
-                hit[i] = True
+                locs[i], nrms[i], dist[i] = h[0], h[1], h[3]
+        found = np.isfinite(dist)
 
-        return _Samples(required, scale, hit, len(bary), tris, tri_poly, edges.reshape(-1, 2), n_v, len(mesh.polygons))
+        if search > 0:
+            cap = search
+        elif found.any():
+            cap = max(AUTO_CAP_FACTOR * float(np.median(dist[found])), AUTO_CAP_FLOOR * diag)
+        else:
+            cap = search_max
+        used = found & (dist <= cap)
+
+        # Source treated as two-sided: orient its normal toward the displacement direction.
+        to_src = locs - pos_w
+        nrms *= np.where(np.einsum("ij,ij->i", nrms, dirs) < 0.0, -1.0, 1.0)[:, None]
+        cos = np.einsum("ij,ij->i", nrms, dirs)
+        plane = np.einsum("ij,ij->i", to_src, nrms)  # height of the source tangent plane (normal axis)
+        point = np.einsum("ij,ij->i", to_src, dirs)  # fallback for near-vertical source faces
+        height = np.where(cos > COS_MIN, plane / np.maximum(cos, COS_MIN), point)
+        required = np.where(used, np.maximum(height, 0.0), 0.0)
+
+        target_bvh = BVHTree.FromPolygons((co @ m3.T + t3).tolist(), tris.tolist(), all_triangles=True)
+        return _Samples(
+            required, scale, used, cap, len(bary), tris, tri_poly, edges, edge_len, n_v, len(mesh.polygons), target_bvh
+        )
 
     # ------------------------------------------------------------------ solving
 
-    @staticmethod
-    def _solve(s: _Samples, margin_ratio, abs_margin, smooth_iterations, optimize):
+    @classmethod
+    def _vertex_distances(cls, s: _Samples, margin_ratio, abs_margin, slope, optimize) -> np.ndarray:
         d_local = (s.required * (1.0 + margin_ratio) + abs_margin) / s.scale
-        extrusion = float(max(d_local.max(), 1e-6))
-
         if not optimize:
-            return extrusion, np.zeros(s.n_verts)
+            return np.full(s.n_verts, float(d_local.max()))
 
-        # Max over each polygon's samples, then over each vertex's polygons.
+        # Max over each polygon's samples, then over each vertex's polygons (safe under interpolation).
         tri_max = d_local.reshape(-1, s.per_tri).max(axis=1)
         poly_max = np.zeros(s.n_polys)
         np.maximum.at(poly_max, s.tri_poly, tri_max)
         vert_d = np.zeros(s.n_verts)
         np.maximum.at(vert_d, s.tris.ravel(), np.repeat(poly_max[s.tri_poly], 3))
+        return cls._raise_with_slope(vert_d, s.edges, s.edge_len, slope)
 
-        # Upward-only relaxation: smoother weights, can only move the cage farther out.
-        e0, e1 = s.edges[:, 0], s.edges[:, 1]
-        count = np.zeros(s.n_verts)
-        np.add.at(count, e0, 1)
-        np.add.at(count, e1, 1)
-        for _ in range(smooth_iterations):
-            acc = np.zeros(s.n_verts)
-            np.add.at(acc, e0, vert_d[e1])
-            np.add.at(acc, e1, vert_d[e0])
-            avg = np.divide(acc, count, out=vert_d.copy(), where=count > 0)
-            vert_d = np.maximum(vert_d, avg)
+    @staticmethod
+    def _raise_with_slope(
+        d: np.ndarray, edges: np.ndarray, edge_len: np.ndarray, slope: float, max_iters: int = 200
+    ) -> np.ndarray:
+        """d[a] >= d[b] - slope * len(a, b). Only raises values, so clearance is preserved."""
+        a, b = edges[:, 0], edges[:, 1]
+        drop = slope * edge_len
+        for _ in range(max_iters):
+            new = d.copy()
+            np.maximum.at(new, a, d[b] - drop)
+            np.maximum.at(new, b, d[a] - drop)
+            if float((new - d).max()) < 1e-9:
+                break
+            d = new
+        return d
 
+    @staticmethod
+    def _to_weights(vert_d: np.ndarray) -> tuple[float, np.ndarray]:
+        extrusion = float(max(vert_d.max(), 1e-6))
         w = np.clip(1.0 - vert_d / extrusion, 0.0, 1.0)
         return extrusion, np.floor(w * WEIGHT_LEVELS) / WEIGHT_LEVELS  # floor = more offset = safe
+
+    @classmethod
+    def _grow(cls, s: _Samples, vert_d, centroids, abs_local, cap_local, slope) -> np.ndarray:
+        """Raise only the base vertices under cage triangles that still hit the sources."""
+        tri_ids = []
+        for c in centroids.tolist():
+            h = s.target_bvh.find_nearest(c)
+            if h[0] is not None:
+                tri_ids.append(h[2])
+        if not tri_ids:
+            return vert_d
+        ids = np.unique(s.tris[np.unique(tri_ids)].ravel())
+        inc = np.maximum(abs_local, 0.25 * vert_d[ids])
+        grown = vert_d.copy()
+        grown[ids] = np.minimum(vert_d[ids] + inc, np.maximum(vert_d[ids], cap_local))
+        return cls._raise_with_slope(grown, s.edges, s.edge_len, slope)
 
     # ------------------------------------------------------------------ apply / verify
 
@@ -220,10 +274,11 @@ class CageAutoFitService:
                 scene.collection.objects.unlink(obj)
 
     @classmethod
-    def _count_overlaps(cls, context, target, source_bvh: BVHTree) -> int:
+    def _overlap_centroids(cls, context, target, source_bvh: BVHTree) -> np.ndarray:
+        """World centroids of the evaluated cage triangles that intersect the sources."""
         cage = target.settings_cage.cage_object_generated
         if cage is None:
-            return 0
+            return np.empty((0, 3))
         with cls._scene_linked(context.scene, cage):
             context.view_layer.update()
             evaluated = cage.evaluated_get(context.evaluated_depsgraph_get())
@@ -232,5 +287,8 @@ class CageAutoFitService:
                 co, tris = cls._world_arrays(mesh, np.array(evaluated.matrix_world))
             finally:
                 evaluated.to_mesh_clear()
-        cage_bvh = BVHTree.FromPolygons(co.tolist(), tris.tolist(), all_triangles=True)
-        return len(cage_bvh.overlap(source_bvh))
+        pairs = BVHTree.FromPolygons(co.tolist(), tris.tolist(), all_triangles=True).overlap(source_bvh)
+        if not pairs:
+            return np.empty((0, 3))
+        cage_tris = np.unique(np.array(pairs)[:, 0])
+        return co[tris[cage_tris]].mean(axis=1)
