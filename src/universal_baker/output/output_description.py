@@ -44,3 +44,14 @@ def filename_description() -> str:
             _transforms_block(),
         ]
     )
+
+
+def attribute_description() -> str:
+    return "\n".join(
+        [
+            "Attribute name.",
+            _syntax(),
+            _tokens_block(),
+            _transforms_block(),
+        ]
+    )

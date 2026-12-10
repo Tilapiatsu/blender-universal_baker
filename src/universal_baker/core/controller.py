@@ -411,17 +411,24 @@ class BakeController:
         context: bpy.types.Context,
         force_bake_group: bool = False,
         force_baker: bool = False,
+        limit_to_active_group: bool = True,
+        limit_to_active_baker: bool = True,
     ) -> list[str]:
         errors = []
 
         project = cls.project(context)
+        active_bake_group = cls.active_bake_group(context)
+        active_baker = cls.active_baker(context)
 
         if not project.bake_groups:
             errors.append("No bake groups have been added.")
 
             return errors
 
-        enabled_bake_groups = [g for g in project.bake_groups if g.enabled or force_bake_group]
+        if limit_to_active_group and active_bake_group.enabled or force_bake_group:
+            enabled_bake_groups = [active_bake_group]
+        else:
+            enabled_bake_groups = [g for g in project.bake_groups if g.enabled or force_bake_group]
 
         if not enabled_bake_groups:
             errors.append("Every Bake Groups is disabled.")
@@ -433,10 +440,13 @@ class BakeController:
 
                     continue
 
-            enabled_maps = [baker for baker in b.bakers if baker.enabled or force_baker]
+            if limit_to_active_baker and active_baker.enabled or force_baker:
+                enabled_baker = [active_baker]
+            else:
+                enabled_baker = [baker for baker in b.bakers if baker.enabled or force_baker]
 
-            if not enabled_maps:
-                errors.append(f"{b.name} has no enabled bake maps.")
+            if not enabled_baker:
+                errors.append(f"{b.name} has no enabled baker.")
 
         return errors
 
@@ -473,7 +483,7 @@ class BakeController:
 
     @classmethod
     def bake_all(cls, context: bpy.types.Context) -> tuple[bool, Job | list[str]]:
-        errors = cls.validate(context)
+        errors = cls.validate(context, limit_to_active_baker=False, limit_to_active_group=False)
 
         if errors:
             return (
@@ -516,7 +526,13 @@ class BakeController:
 
     @classmethod
     def bake_group(cls, context: bpy.types.Context, group_index: int) -> tuple[bool, Job | list[str]]:
-        errors = cls.validate(context, force_bake_group=True, force_baker=True)
+        errors = cls.validate(
+            context,
+            force_bake_group=True,
+            force_baker=True,
+            limit_to_active_baker=False,
+            limit_to_active_group=False,
+        )
 
         if errors:
             return (
@@ -559,7 +575,7 @@ class BakeController:
 
     @classmethod
     def bake_baker(cls, context: bpy.types.Context, baker_index: int) -> tuple[bool, Job | list[str]]:
-        errors = cls.validate(context)
+        errors = cls.validate(context, limit_to_active_baker=False)
 
         if errors:
             return (
@@ -682,7 +698,7 @@ class BakeController:
 
     @classmethod
     def bake_and_pack_all(cls, context: bpy.types.Context) -> tuple[bool, Job | list[str]]:
-        errors = cls.validate(context)
+        errors = cls.validate(context, limit_to_active_baker=False, limit_to_active_group=False)
 
         if errors:
             return (

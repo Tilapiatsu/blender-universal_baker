@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import bpy
 from bpy.props import (
     BoolProperty,
@@ -82,18 +84,6 @@ class UBK_BakeGroup(PropertyGroup):
         default="IMAGE_TEXTURES",
     )
 
-    # The template belongs to the group, but the resolved name is evaluated
-    # independently for each baker. This prevents different bakers from
-    # overwriting the same color attribute.
-    color_attribute_name_template: StringProperty(
-        name="Attribute Name",
-        description=(
-            "Name template resolved separately for each baker. Supports the "
-            "same output tokens and transforms as image filenames"
-        ),
-        default="{bake_group.safe}_{image_name.safe}",
-    )
-
     create_color_attribute: BoolProperty(
         name="Create if Missing",
         description="Create the color attribute when the resolved name does not exist",
@@ -169,12 +159,30 @@ class UBK_BakeGroup(PropertyGroup):
 
         return bake_targets
 
+    if TYPE_CHECKING:  # keeps IDE typing, no runtime effect
+        color_attribute_name_template: str
+
 
 classes = (UBK_BakeGroup,)
 
 
 def register():
     from bpy.utils import register_class
+
+    from ..output.output_description import attribute_description
+
+    # The template belongs to the group, but the resolved name is evaluated
+    # independently for each baker. This prevents different bakers from
+    # overwriting the same color attribute.
+    UBK_BakeGroup.__annotations__["color_attribute_name_template"] = StringProperty(  # noqa: B032
+        name="Attribute Name",
+        # description=(
+        #     "Name template resolved separately for each baker. Supports the "
+        #     "same output tokens and transforms as image filenames"
+        # ),
+        default="{bake_group.safe}_{image_name.safe}",
+        description=attribute_description(),
+    )
 
     for cls in classes:
         register_class(cls)
