@@ -140,7 +140,12 @@ class UBK_UL_CageSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
                 or len(active_bake_group.bakers) == 0
             ):
                 row.enabled = False
-            row.prop(visualization, "preview_bake", toggle=True)
+            row.prop(
+                visualization,
+                "preview_bake",
+                text="Preview Bake" if len(active_bake_group.bakers) else "Add one baker to Preview",
+                toggle=True,
+            )
 
         col = box.column(align=True)
         if cage_settings.cage_mode == "GENERATED":
