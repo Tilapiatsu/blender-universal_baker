@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import bpy
 
-from ..constant import ICON_CAGE_OBJECT, ICON_INFO, ICON_SOURCE_OBJECT
+from ..constant import ICON_BAKER, ICON_CAGE_OBJECT, ICON_INFO, ICON_SOURCE_OBJECT
 from ..core.controller import BakeController
 from .panel import UBK_PT_MainPanel, object_needed, source_needed
 
@@ -145,6 +145,7 @@ class UBK_UL_CageSettingsPanel(UBK_PT_MainPanel, bpy.types.Panel):
                 "preview_bake",
                 text="Preview Bake" if len(active_bake_group.bakers) else "Add one baker to Preview",
                 toggle=True,
+                icon=ICON_BAKER,
             )
 
         col = box.column(align=True)
