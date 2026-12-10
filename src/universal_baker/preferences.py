@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from bpy.props import StringProperty, BoolProperty, CollectionProperty, IntProperty
-from bpy.types import PropertyGroup, AddonPreferences
+
+from bpy.props import BoolProperty, CollectionProperty, IntProperty, StringProperty
+from bpy.types import AddonPreferences, PropertyGroup
 
 
 class UBK_BakerLibraryFile(PropertyGroup):
@@ -50,44 +51,44 @@ class UBK_Preferences(AddonPreferences):
         default=False,
     )
 
-    def draw(self, context):
-        layout = self.layout
-        layout.use_property_split = True
-        layout.use_property_decorate = False  # No animation.
+    # def draw(self, context):
+    #     layout = self.layout
+    #     layout.use_property_split = True
+    #     layout.use_property_decorate = False  # No animation.
+    #
+    #     col_general = layout.column()
 
-        col_general = layout.column()
+    # col_general.label(text="General")
 
-        col_general.label(text="General")
+    # box = col_general.box()
+    # box.label(text="Baker Libraries")
+    # row = box.row(align=True)
+    # row.template_list(
+    #     "UBK_UL_BakerLibraryList", "", self, "baker_libraries", self, "active_baker_library_idx", rows=5
+    # )
+    #
+    # col_box = row.column(align=True)
+    # col_box.operator("ubk.add_baker_library", text="", icon="ADD")
+    # col_box.operator("ubk.remove_baker_library", text="", icon="REMOVE")
+    # col_box.separator()
+    # # col_box.operator("ubk.refresh_baker_library", text="", icon="FILE_REFRESH")
 
-        box = col_general.box()
-        box.label(text="Baker Libraries")
-        row = box.row(align=True)
-        row.template_list(
-            "UBK_UL_BakerLibraryList", "", self, "baker_libraries", self, "active_baker_library_idx", rows=5
-        )
-
-        col_box = row.column(align=True)
-        col_box.operator("ubk.add_baker_library", text="", icon="ADD")
-        col_box.operator("ubk.remove_baker_library", text="", icon="REMOVE")
-        col_box.separator()
-        # col_box.operator("ubk.refresh_baker_library", text="", icon="FILE_REFRESH")
-
-        if len(self.baker_libraries) and 0 <= self.active_baker_library_idx < len(self.baker_libraries):
-            active_lib = self.baker_libraries[self.active_baker_library_idx]
-            if active_lib is not None:
-                col = box.column()
-                col.prop(active_lib, "name")
-                col.prop(active_lib, "path")
-                if active_lib.builtin:
-                    col.enabled = False
-
-        col_general.prop(self, "temp_directory")
-
-        layout.separator()
-
-        layout.label(text="Experimental")
-
-        layout.prop(self, "use_background_blender")
+    # if len(self.baker_libraries) and 0 <= self.active_baker_library_idx < len(self.baker_libraries):
+    #     active_lib = self.baker_libraries[self.active_baker_library_idx]
+    #     if active_lib is not None:
+    #         col = box.column()
+    #         col.prop(active_lib, "name")
+    #         col.prop(active_lib, "path")
+    #         if active_lib.builtin:
+    #             col.enabled = False
+    #
+    # col_general.prop(self, "temp_directory")
+    #
+    # layout.separator()
+    #
+    # layout.label(text="Experimental")
+    #
+    # layout.prop(self, "use_background_blender")
 
 
 classes = (
