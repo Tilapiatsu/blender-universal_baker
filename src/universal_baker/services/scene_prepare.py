@@ -80,6 +80,11 @@ class ScenePrepare:
                     vo.set_visibility()
                     self.visibility_override.append(vo)
 
+                vo = VisibilityOverride(evaluated_target, render=False)
+                vo.set_visibility()
+                self.visibility_override.append(vo)
+                target = evaluated_target
+
             cage = self._evaluate_cage(cage, obj.uuid)
 
             bake_object = BakeObjects(
