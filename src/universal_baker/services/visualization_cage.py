@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 LOG_SCOPE = "Cage Visualization"
 TEMP_COLLECTION_NAME = "UBK_CAGE_VISUALIZATION"
 _disable_pending = False
+_undo_refresh_timer_registered = False
 
 
 def _deferred_disable():
@@ -433,6 +434,7 @@ class CageVisualizationService:
             cls._create_gpu_resources(cage, target.uv_layer, target.settings_cage.skew_image)
             cls._register_draw_handler()
             cls._register_depsgraph_handler(cage)
+            cls._register_undo_handlers()
 
             if preview_bake:
                 cls.enable_bake_preview(target)
@@ -452,6 +454,7 @@ class CageVisualizationService:
                     cls.disable(disable_property=False)
                 else:
                     cls._remove_depsgraph_handler()
+                    cls._remove_undo_handlers()
                     cls._remove_draw_handler()
                     cls._release_gpu_resources()
                     cls._cleanup_temporary_collection()
@@ -478,12 +481,23 @@ class CageVisualizationService:
 
     @classmethod
     def enable_cage_edit(cls, target: UBK_TargetObject, preview_bake: bool = False) -> bool:
-        if cls.enable(target, CageEditMode.EDIT, preview_bake):
-            runtime = cls._ensure_runtime()
-            cage = bpy.data.objects.get(runtime.cage_name)
-            if cage is None:
-                return False
+        if not cls.enable(target, CageEditMode.EDIT, preview_bake):
+            return False
+
+        runtime = cls._ensure_runtime()
+        cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
+        if cage is None:
+            cls.disable(disable_property=False)
+            return False
+
+        try:
             cls._enter_mode(cage, "WEIGHT_PAINT")
+            if cage.mode != "WEIGHT_PAINT":
+                raise CageVisualizationError("Blender did not enter Weight Paint mode")
+        except Exception as exc:
+            LOG.error(f"Unable to enter cage Weight Paint mode: {exc}", display_in_ui=True)
+            cls.disable(disable_property=False)
+            return False
 
         return True
 
@@ -554,7 +568,6 @@ class CageVisualizationService:
 
         bake_objects = BakeObjects(
             target_object=target.object,
-            target_original=target.object,
             cage_object=cage,
             is_cage_generated=True,
             source_objects=target.source_object_list,
@@ -576,19 +589,28 @@ class CageVisualizationService:
         if not target.settings_cage.is_skew_correction_enabled:
             cls._acquire_skew_image(target)
 
-        if cls.enable(target, CageEditMode.SKEW, preview_bake):
-            runtime = cls._ensure_runtime()
-            cage = bpy.data.objects.get(runtime.cage_name)
+        if not cls.enable(target, CageEditMode.SKEW, preview_bake):
+            return False
 
-            if cage is None:
-                return False
+        runtime = cls._ensure_runtime()
+        cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
+        if cage is None:
+            cls.disable(disable_property=False)
+            return False
 
+        try:
             cls._link_skew_image_to_material(cage)
             cls._set_skew_image_active()
             cls._display_skew_image()
             cls._enter_mode(cage, "TEXTURE_PAINT")
+            if cage.mode != "TEXTURE_PAINT":
+                raise CageVisualizationError("Blender did not enter Texture Paint mode")
             bpy.context.tool_settings.image_paint.unified_paint_settings.color = Color((1, 1, 1))
             bpy.context.tool_settings.image_paint.unified_paint_settings.secondary_color = Color((0, 0, 0))
+        except Exception as exc:
+            LOG.error(f"Unable to enter cage Texture Paint mode: {exc}", display_in_ui=True)
+            cls.disable(disable_property=False)
+            return False
 
         return True
 
@@ -773,6 +795,7 @@ class CageVisualizationService:
             if disable_bake_preview:
                 cls.disable_bake_preview()
             cls._remove_depsgraph_handler()
+            cls._remove_undo_handlers()
             cls._remove_draw_handler()
             cls._release_gpu_resources()
             cls._restore_mode_and_active_object()
@@ -784,6 +807,19 @@ class CageVisualizationService:
             raise CageVisualizationError("Failed while restoring Cage Visualization")
 
         finally:
+            # Handler cleanup must not depend on the success of the restoration
+            # steps above. In particular, never leave undo callbacks attached to
+            # a runtime that has already been cleared.
+            for cleanup in (
+                cls._remove_depsgraph_handler,
+                cls._remove_undo_handlers,
+                cls._remove_draw_handler,
+            ):
+                try:
+                    cleanup()
+                except Exception as cleanup_exc:
+                    LOG.error(f"Cage handler cleanup failed: {cleanup_exc}")
+
             runtime.clear()
 
             if disable_property:
@@ -1380,7 +1416,7 @@ class CageVisualizationService:
     def _draw(cls) -> None:
         runtime = cls._ensure_runtime()
 
-        if not runtime.active:
+        if not runtime.active or runtime.undo_suspended:
             return
 
         cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
@@ -1547,8 +1583,10 @@ class CageVisualizationService:
         runtime = cls._ensure_runtime()
 
         if not runtime.active:
-            LOG.warning("Runtime is not active")
             cls._remove_depsgraph_handler()
+            return
+
+        if runtime.undo_suspended:
             return
 
         if runtime.cage_name is None:
@@ -1618,6 +1656,112 @@ class CageVisualizationService:
             ),
             notify=callback,
         )
+
+    # ---------------------------------------------------------
+    # Undo / redo GPU lifecycle
+    # ---------------------------------------------------------
+
+    @classmethod
+    def _register_undo_handlers(cls) -> None:
+        """Register undo/redo hooks only while cage visualization is active."""
+        for handlers, callback in (
+            (bpy.app.handlers.undo_pre, cls._undo_redo_pre),
+            (bpy.app.handlers.undo_post, cls._undo_redo_post),
+            (bpy.app.handlers.redo_pre, cls._undo_redo_pre),
+            (bpy.app.handlers.redo_post, cls._undo_redo_post),
+        ):
+            if callback not in handlers:
+                handlers.append(callback)
+
+    @classmethod
+    def _remove_undo_handlers(cls) -> None:
+        """Remove all occurrences, including leftovers from script reloads."""
+        for handlers, callback in (
+            (bpy.app.handlers.undo_pre, cls._undo_redo_pre),
+            (bpy.app.handlers.undo_post, cls._undo_redo_post),
+            (bpy.app.handlers.redo_pre, cls._undo_redo_pre),
+            (bpy.app.handlers.redo_post, cls._undo_redo_post),
+        ):
+            while callback in handlers:
+                handlers.remove(callback)
+
+    @classmethod
+    def _undo_redo_pre(cls, *_args) -> None:
+        """Stop drawing before Blender replaces mesh/evaluated data."""
+        runtime = cls._runtime
+        if runtime is None or not runtime.active:
+            return
+
+        runtime.undo_suspended = True
+        runtime.undo_refresh_pending = True
+
+        # A draw callback must never retain batches built from pre-undo data.
+        try:
+            cls._remove_draw_handler()
+        except Exception as exc:
+            LOG.warning(f"Unable to suspend cage draw handler before undo/redo: {exc}")
+
+        runtime.surface_batch = None
+        runtime.wire_batch = None
+        runtime.surface_shader = None
+        runtime.wire_shader = None
+        runtime.skew_texture = None
+        runtime.udim_lookup_texture = None
+        runtime.skew_texture_dirty = False
+        runtime.gpu_dirty = True
+
+    @classmethod
+    def _undo_redo_post(cls, *_args) -> None:
+        """Defer restoration until Blender has completed depsgraph evaluation."""
+        global _undo_refresh_timer_registered
+
+        runtime = cls._runtime
+        if runtime is None or not runtime.active or not runtime.undo_refresh_pending:
+            return
+
+        if _undo_refresh_timer_registered:
+            return
+
+        _undo_refresh_timer_registered = True
+        bpy.app.timers.register(cls._undo_refresh_timer, first_interval=0.1)
+
+    @classmethod
+    def _undo_refresh_timer(cls):
+        global _undo_refresh_timer_registered
+        _undo_refresh_timer_registered = False
+
+        runtime = cls._runtime
+        if runtime is None or not runtime.active or not runtime.undo_refresh_pending:
+            return None
+
+        cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
+        if cage is None:
+            LOG.warning("Cage object no longer exists after undo/redo; disabling visualization")
+            runtime.undo_refresh_pending = False
+            try:
+                cls.disable()
+            except Exception as exc:
+                LOG.error(f"Failed to disable cage visualization after undo/redo: {exc}")
+            return None
+
+        runtime.undo_refresh_pending = False
+        runtime.undo_suspended = False
+        runtime.gpu_dirty = True
+
+        try:
+            # Re-register drawing only after the restored object is available.
+            # The next draw callback rebuilds shaders, textures and batches in
+            # a valid viewport draw context.
+            cls._register_draw_handler()
+            for window in bpy.context.window_manager.windows:
+                for area in window.screen.areas:
+                    if area.type == "VIEW_3D":
+                        area.tag_redraw()
+        except Exception as exc:
+            runtime.undo_suspended = True
+            LOG.error(f"Failed to resume cage visualization after undo/redo: {exc}")
+
+        return None
 
     # NOTE: https://blender.stackexchange.com/questions/21408/know-when-edit-mode-is-entered-by-script-python
     @classmethod

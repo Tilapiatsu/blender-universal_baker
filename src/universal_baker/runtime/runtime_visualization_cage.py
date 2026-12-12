@@ -83,6 +83,10 @@ class CageVisualizationRuntime:
     # weight painting. The GPU batches therefore need to be rebuilt.
     gpu_dirty: bool = False
 
+    # Undo/redo temporarily invalidates evaluated mesh and GPU state.
+    undo_suspended: bool = False
+    undo_refresh_pending: bool = False
+
     # Last evaluated dependency-graph update state.
     evaluated_cage_revision: int = 0
 
@@ -107,6 +111,8 @@ class CageVisualizationRuntime:
         self.target_name = target_name
         self.cage_name = cage_name
         self.gpu_dirty = True
+        self.undo_suspended = False
+        self.undo_refresh_pending = False
         self.cage_edit_mode = cage_edit_mode
         self.uv_layer = uv_layer
 
@@ -158,6 +164,8 @@ class CageVisualizationRuntime:
         self.wire_batch = None
 
         self.gpu_dirty = False
+        self.undo_suspended = False
+        self.undo_refresh_pending = False
         self.evaluated_cage_revision = 0
 
     def request_preview_refresh(self):
