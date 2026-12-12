@@ -7,37 +7,58 @@ from universal_baker.constant import LOG
 
 
 class ObjectOffset:
+    """Apply a reversible scene offset without depending on undo history.
+
+    The original locations are captured once. ``revert`` restores those exact
+    values instead of subtracting the offset, because Blender undo/redo may
+    already have changed object transforms while this Python service remains
+    alive.
+    """
+
     def __init__(self, objects: list[bpy.types.Object], distance: tuple[float, float, float]) -> None:
-        self.object_names = [o.name for o in objects]
-        self.distance = distance
+        # Store names rather than long-lived RNA references. De-duplicate names
+        # because callers may append an object that is already in the scene.
+        self.object_names = list(dict.fromkeys(o.name for o in objects if o is not None))
+        self.distance = Vector(distance)
+        self._original_locations: dict[str, tuple[float, float, float]] = {}
+        for name in self.object_names:
+            obj = bpy.data.objects.get(name)
+            if obj is not None:
+                self._original_locations[name] = tuple(obj.location)
         self._offseted = False
 
     @property
     def objects(self):
-        return [bpy.data.objects.get(name) for name in self.object_names if bpy.data.objects.get(name) is not None]
+        return [obj for name in self.object_names if (obj := bpy.data.objects.get(name)) is not None]
 
     def offset(self):
-        if self._offseted:
-            return
-
         for obj in self.objects:
+            original = self._original_locations.get(obj.name)
+            if original is None:
+                # Objects added after construction have no captured baseline;
+                # capture their current position before moving them.
+                original = tuple(obj.location)
+                self._original_locations[obj.name] = original
             LOG.debug(f"Offsetting object {obj.name}")
-            obj.location += Vector(self.distance)
+            obj.location = Vector(original) + self.distance
 
         self._offseted = True
 
     def revert(self):
-        if not self._offseted:
-            return
-
+        # Do not early-out based on _offseted: undo may have restored some or
+        # all transforms while this Python-side flag remained unchanged.
         for obj in self.objects:
-            LOG.debug(f"Reverting object {obj.name} Position")
-            obj.location -= Vector(self.distance)
+            original = self._original_locations.get(obj.name)
+            if original is None:
+                continue
+            LOG.debug(f"Restoring object {obj.name} Position")
+            obj.location = Vector(original)
 
         self._offseted = False
 
     def __enter__(self):
-        return self.offset()
+        self.offset()
+        return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         self.revert()

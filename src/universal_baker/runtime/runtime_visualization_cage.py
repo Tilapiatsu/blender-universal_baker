@@ -41,7 +41,11 @@ class CageVisualizationRuntime:
 
     skew_texture: gpu.types.GPUTexture | None = None
     udim_lookup_texture: gpu.types.GPUTexture | None = None
-    skew_image: bpy.types.Image | None = None
+    # Keep only the datablock name across undo/redo. Blender can invalidate
+    # Image RNA wrappers when an undo rebuilds the ID datablocks.
+    skew_image: bpy.types.Image | None = None  # transient compatibility only
+    skew_image_datablock_name: str | None = None
+    skew_texture_image_name: str | None = None
     skew_texture_dirty: bool = False
     skew_refresh_timer_registered: bool = False
     skew_last_update: float = 0.0
@@ -132,6 +136,9 @@ class CageVisualizationRuntime:
 
         self.skew_texture = None
         self.udim_lookup_texture = None
+        self.skew_image = None
+        self.skew_image_datablock_name = None
+        self.skew_texture_image_name = None
         self.skew_atlas_size = (1, 1)
         self.skew_lookup_size = (0, 0)
         self.skew_tile_mapping = {}
