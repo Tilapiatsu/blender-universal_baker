@@ -587,13 +587,30 @@ class CageVisualizationService:
         if not cls._check_valid_uv_layer(target):
             return False
 
-        if not target.settings_cage.is_skew_correction_enabled:
-            cls._acquire_skew_image(target)
+        # Always resolve the image before building the visualization. The
+        # correction-enabled flag is not a reliable indication that its RNA
+        # pointer survived undo/redo or a previous edit session. Acquisition
+        # reuses the named datablock when it already exists.
+        skew_image = cls._acquire_skew_image(target)
+        if skew_image is None:
+            LOG.error("Unable to acquire a valid skew image", display_in_ui=True)
+            return False
+        skew_image_name = skew_image.name
 
         if not cls.enable(target, CageEditMode.SKEW, preview_bake):
             return False
 
         runtime = cls._ensure_runtime()
+        # enable() initializes/clears runtime state. Establish the persistent
+        # image identity only after that lifecycle boundary.
+        skew_image = bpy.data.images.get(skew_image_name)
+        if skew_image is None:
+            LOG.error("Skew image datablock disappeared during cage setup", display_in_ui=True)
+            cls.disable(disable_property=False)
+            return False
+        target.settings_cage.skew_image = skew_image
+        skew_image.use_fake_user = True
+        runtime.skew_image_datablock_name = skew_image.name
         cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
         if cage is None:
             cls.disable(disable_property=False)
@@ -659,7 +676,7 @@ class CageVisualizationService:
         return f"{target.object.name}_SKEW_IMAGE" if target.object is not None else "UNKOWN_SKEW_IMAGE"
 
     @classmethod
-    def _acquire_skew_image(cls, target_object: UBK_TargetObject):
+    def _acquire_skew_image(cls, target_object: UBK_TargetObject) -> bpy.types.Image | None:
         image_name = cls._get_skew_image_name(target_object)
 
         image = bpy.data.images.get(image_name)
@@ -721,6 +738,7 @@ class CageVisualizationService:
         # active, and the runtime resolves it again by name after undo/redo.
         image.use_fake_user = True
         target_object.settings_cage.skew_image = image
+        return image
 
     @classmethod
     def _link_skew_image_to_material(cls, cage: bpy.types.Object) -> bpy.types.Image:
@@ -753,9 +771,12 @@ class CageVisualizationService:
             return None
 
         name = runtime.skew_image_datablock_name
-        if name is None:
-            # Backward-compatible recovery for a session created before the
-            # persistent-name field was populated.
+        if not name:
+            # The target name is a deterministic fallback. This also covers
+            # the interval between runtime.begin() and explicit image binding.
+            name = runtime.skew_image_name
+
+        if not name:
             try:
                 if runtime.skew_image is not None:
                     name = runtime.skew_image.name
@@ -767,7 +788,25 @@ class CageVisualizationService:
             return None
 
         image = bpy.data.images.get(name)
-        return image
+        if image is not None:
+            return image
+
+        # Last-resort recovery from the active target's settings pointer. Never
+        # retain that RNA wrapper: store its current datablock name instead.
+        try:
+            from ..core.controller import BakeController
+
+            target = BakeController.get_target_object_from_uuid(runtime.target_uuid)
+            candidate = target.settings_cage.skew_image if target is not None else None
+            if candidate is not None:
+                candidate_name = candidate.name
+                image = bpy.data.images.get(candidate_name)
+                if image is not None:
+                    runtime.skew_image_datablock_name = image.name
+                    return image
+        except (ReferenceError, RuntimeError):
+            pass
+        return None
 
     @classmethod
     def _restore_skew_image_after_undo(cls) -> bool:
@@ -1455,6 +1494,12 @@ class CageVisualizationService:
         if not force and runtime.skew_texture_image_name == image_name and runtime.skew_texture is not None:
             return
 
+        # Drop the previous pair together. The shader requires both samplers;
+        # retaining only one after a failed rebuild would leave an invalid pair.
+        runtime.skew_texture = None
+        runtime.udim_lookup_texture = None
+        runtime.skew_texture_image_name = None
+
         temp_data = None
 
         try:
@@ -1470,17 +1515,32 @@ class CageVisualizationService:
 
             else:
                 runtime.skew_texture = gpu.texture.from_image(image)
-                runtime.udim_lookup_texture = None
+                runtime.udim_lookup_texture, runtime.skew_lookup_size = GPUUdimAtlas.create_single_tile_lookup(
+                    tuple(image.size[:])
+                )
                 runtime.skew_atlas_size = tuple(image.size[:])
-                runtime.skew_lookup_size = (0, 0)
                 runtime.skew_tile_mapping = {}
+
+            if runtime.skew_texture is None or runtime.udim_lookup_texture is None:
+                raise RuntimeError("Skew texture resources were not created completely")
+
+            runtime.skew_texture_image_name = image_name
+
+        except Exception:
+            # Never let the draw callback bind a half-created sampler pair.
+            runtime.skew_texture = None
+            runtime.udim_lookup_texture = None
+            runtime.skew_texture_image_name = None
+            runtime.skew_tile_mapping = {}
+            runtime.skew_atlas_size = (1, 1)
+            runtime.skew_lookup_size = (0, 0)
+            raise
 
         finally:
             # Always clean up, even if atlas construction fails.
             if temp_data is not None:
                 cls._cleanup_temp_skew_image(temp_data[0], temp_data[1])
 
-        runtime.skew_texture_image_name = image_name
         runtime.skew_image = None
 
     # ---------------------------------------------------------
@@ -1547,6 +1607,22 @@ class CageVisualizationService:
         if runtime.surface_batch is None:
             return
 
+        # Skew mode requires a complete texture/lookup pair. If an image was
+        # removed by undo, or GPU allocation failed, skip this draw instead
+        # of passing None to GPUShader.uniform_sampler().
+        if runtime.cage_edit_mode == CageEditMode.SKEW:
+            image = cls._resolve_runtime_skew_image()
+            if image is None:
+                return
+            if runtime.skew_texture is None or runtime.udim_lookup_texture is None:
+                try:
+                    cls._update_skew_texture(runtime, image, force=True)
+                except Exception as exc:
+                    LOG.warning(f"Unable to rebuild skew GPU textures: {exc}")
+                    return
+                if runtime.skew_texture is None or runtime.udim_lookup_texture is None:
+                    return
+
         gpu.state.blend_set("ALPHA")
 
         # IMPORTANT:
@@ -1566,7 +1642,8 @@ class CageVisualizationService:
             gpu.matrix.multiply_matrix(cage.matrix_world)
             mvp_matrix = bpy.context.region_data.perspective_matrix @ cage.matrix_world
             runtime.surface_shader.bind()
-            if cls._resolve_runtime_skew_image() is not None and runtime.cage_edit_mode == CageEditMode.SKEW:
+            if runtime.cage_edit_mode == CageEditMode.SKEW:
+                # Both resources are guaranteed non-None by the guard above.
                 runtime.surface_shader.uniform_sampler("skew_image", runtime.skew_texture)
                 runtime.surface_shader.uniform_sampler("udim_lookup", runtime.udim_lookup_texture)
             runtime.surface_shader.uniform_float("viewProjectionMatrix", mvp_matrix)
@@ -1604,7 +1681,13 @@ class CageVisualizationService:
             return
 
         runtime.skew_texture_dirty = False
-        cls._update_skew_texture(runtime, image, force=True)
+        try:
+            cls._update_skew_texture(runtime, image, force=True)
+        except Exception as exc:
+            runtime.skew_texture = None
+            runtime.udim_lookup_texture = None
+            runtime.skew_texture_image_name = None
+            LOG.warning(f"Unable to refresh skew GPU textures: {exc}")
 
     @classmethod
     def _export_skew_image_temp(cls, image):
@@ -1715,7 +1798,10 @@ class CageVisualizationService:
             if updated_id.name == cage.name:
                 runtime.mark_gpu_dirty()
 
-            elif runtime.skew_image_datablock_name and getattr(updated_id, "name", None) == runtime.skew_image_datablock_name:
+            elif (
+                runtime.skew_image_datablock_name
+                and getattr(updated_id, "name", None) == runtime.skew_image_datablock_name
+            ):
                 runtime.skew_texture_dirty = True
                 runtime.skew_last_update = time.monotonic()
                 if not runtime.skew_refresh_timer_registered:

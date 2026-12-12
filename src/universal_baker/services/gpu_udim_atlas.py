@@ -194,6 +194,26 @@ class GPUUdimAtlas:
         return texture
 
     @classmethod
+    def create_single_tile_lookup(
+        cls,
+        image_size: tuple[int, int],
+    ) -> tuple[gpu.types.GPUTexture, tuple[int, int]]:
+        """Create a lookup texture for a regular, non-UDIM image.
+
+        The cage shader uses the same lookup path for regular and tiled
+        images. A regular image is represented as UDIM 1001: the first
+        lookup texel maps the complete image into the atlas.
+        """
+        width, height = (max(1, int(value)) for value in image_size)
+        lookup_pixels = np.zeros((1, 10, 4), dtype=np.float32)
+        lookup_pixels[0, 0] = (0.0, 0.0, float(width), float(height))
+
+        lookup_texture = cls._create_gpu_texture(lookup_pixels, "RGBA32F")
+        lookup_texture.filter_mode(False)
+        lookup_texture.extend_mode("EXTEND")
+        return lookup_texture, (10, 1)
+
+    @classmethod
     def create_udim_atlas(
         cls, image: bpy.types.Image
     ) -> tuple[
