@@ -18,7 +18,7 @@ class DefinitionCage:
         b: tuple[BindingMetadata, ...] = (
             BindingMetadata(
                 binding_type=BindingType.MODIFIER_PROPERTY,
-                modifier="GN_StorePosition",
+                modifier="GN_ComputePositionsAndNormals",
                 property="properties.inputs.Socket_5.value",
             ),
         )
