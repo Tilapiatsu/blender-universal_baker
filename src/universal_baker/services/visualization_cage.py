@@ -3,7 +3,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import time
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import bpy
@@ -17,9 +17,7 @@ from ..constant import (
     BAKE_PORTAL_PREVIEW_ASSET_PATH,
     BAKE_PROJECTION_CAGE_PATH,
     LOG,
-    UBK_SUBFOLDER_SKEW,
 )
-from ..core.output_resolver import OutputResolver
 from ..core.registry_baker import registry_baker
 from ..enum.visualization import BakeVisualizationMode
 from ..resources.asset_external import AssetExtrenal
@@ -591,10 +589,12 @@ class CageVisualizationService:
         # correction-enabled flag is not a reliable indication that its RNA
         # pointer survived undo/redo or a previous edit session. Acquisition
         # reuses the named datablock when it already exists.
-        skew_image = cls._acquire_skew_image(target)
-        if skew_image is None:
-            LOG.error("Unable to acquire a valid skew image", display_in_ui=True)
+        try:
+            skew_image = cls._acquire_skew_image(target)
+        except Exception as exc:
+            LOG.error(f"Unable to acquire a valid skew image: {exc}", display_in_ui=True)
             return False
+
         skew_image_name = skew_image.name
 
         if not cls.enable(target, CageEditMode.SKEW, preview_bake):
@@ -640,18 +640,18 @@ class CageVisualizationService:
 
         # NOTE: Skew image have to be packed or it wont be saved
         # TODO: Image also have to be saved before the file is saved
-        image = bpy.data.images.get(runtime.skew_image_name)
+        image = cls._resolve_runtime_skew_image()
         if image is not None:
+            if "<UDIM>" in (image.filepath_raw or image.filepath):
+                image.source = "TILED"
             image.pack()
             image.save()
 
     @classmethod
     def clear_skew_image(cls, target: UBK_TargetObject):
-        runtime = cls._ensure_runtime()
-
         target.settings_cage.skew_image = None
 
-        image = bpy.data.images.get(runtime.skew_image_name)
+        image = cls._resolve_runtime_skew_image()
 
         if image is not None:
             bpy.data.images.remove(image)
@@ -673,72 +673,15 @@ class CageVisualizationService:
     # ---------------------------------------------------------
     @staticmethod
     def _get_skew_image_name(target: UBK_TargetObject) -> str:
-        return f"{target.object.name}_SKEW_IMAGE" if target.object is not None else "UNKOWN_SKEW_IMAGE"
+        from .skew_image import SkewImageService
+
+        return SkewImageService.image_name(target)
 
     @classmethod
     def _acquire_skew_image(cls, target_object: UBK_TargetObject) -> bpy.types.Image | None:
-        image_name = cls._get_skew_image_name(target_object)
+        from .skew_image import SkewImageService
 
-        image = bpy.data.images.get(image_name)
-
-        if image is None:
-            from ..resources.image import ImageResource
-            from ..runtime.settings_image import ImageSettings
-            from ..services.uv import UVService
-            from .image_base import ImageServiceBase
-
-            tiles = UVService.detect_udim_tiles(target_object.object, target_object.uv_layer)
-
-            folder = PurePosixPath("//") / UBK_SUBFOLDER_SKEW
-
-            filepath = image_name + ".<UDIM>.png"
-
-            fullpath = str(folder / filepath)
-
-            resolved_path = OutputResolver.resolve_directory(
-                fullpath,
-                resolve_relative=True,
-            )
-            resolved_file = Path(resolved_path)
-
-            # Undo can drop the settings pointer and orphan an image datablock.
-            # Prefer reloading the already-saved UDIM set over silently creating
-            # a blank replacement, which would discard the user's paint.
-            disk_tiles = []
-            if "<UDIM>" in resolved_file.name:
-                disk_tiles = list(resolved_file.parent.glob(resolved_file.name.replace("<UDIM>", "*")))
-            elif resolved_file.exists():
-                disk_tiles = [resolved_file]
-
-            if disk_tiles:
-                image = bpy.data.images.load(str(resolved_file), check_existing=True)
-                image.name = image_name
-                image.colorspace_settings.name = "Non-Color"
-                LOG.debug(f"Reloaded saved skew image {image_name} after datablock invalidation")
-            else:
-                resource = ImageResource.create(
-                    width=1024,
-                    height=1024,
-                    name=image_name,
-                    filepath=resolved_path,
-                    colorspace="Non-Color",
-                    image_format_settings=ImageSettings(),
-                    is_udim=True,
-                )
-
-                ImageServiceBase.create(resource, tiles)
-                ImageServiceBase.save(resource)
-
-                image = resource.image
-
-                LOG.debug(f"Skew Image not found, Creating a new one for {image_name}")
-
-        # The settings pointer may be temporarily removed by an undo step. A
-        # fake user keeps the image datablock alive while the edit session is
-        # active, and the runtime resolves it again by name after undo/redo.
-        image.use_fake_user = True
-        target_object.settings_cage.skew_image = image
-        return image
+        return SkewImageService.acquire(target_object)
 
     @classmethod
     def _link_skew_image_to_material(cls, cage: bpy.types.Object) -> bpy.types.Image:
@@ -804,6 +747,7 @@ class CageVisualizationService:
                 if image is not None:
                     runtime.skew_image_datablock_name = image.name
                     return image
+
         except (ReferenceError, RuntimeError):
             pass
         return None
@@ -1504,16 +1448,29 @@ class CageVisualizationService:
 
         try:
             if image.source == "TILED":
-                temp_data = cls._export_skew_image_temp(image)
+                from .skew_image import SkewImageService
+
+                SkewImageService.ensure_loaded(image)
+
+                # Persist the latest paint before the disk-backed atlas reads it.
+                try:
+                    image.save()
+                except RuntimeError as exc:
+                    LOG.warning(f"Could not save skew image before GPU refresh: {exc}")
+
                 (
                     runtime.skew_texture,
                     runtime.udim_lookup_texture,
                     runtime.skew_atlas_size,
                     runtime.skew_lookup_size,
                     runtime.skew_tile_mapping,
-                ) = GPUUdimAtlas.create_udim_atlas(temp_data[1])
+                ) = GPUUdimAtlas.create_udim_atlas(image)
 
             else:
+                if not image.has_data:
+                    image.reload()
+                if not image.has_data:
+                    raise RuntimeError(f"Skew image '{image.name}' has no loaded pixel data")
                 runtime.skew_texture = gpu.texture.from_image(image)
                 runtime.udim_lookup_texture, runtime.skew_lookup_size = GPUUdimAtlas.create_single_tile_lookup(
                     tuple(image.size[:])
