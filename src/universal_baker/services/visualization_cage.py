@@ -39,8 +39,10 @@ if TYPE_CHECKING:
 
 LOG_SCOPE = "Cage Visualization"
 TEMP_COLLECTION_NAME = "UBK_CAGE_VISUALIZATION"
+TMP_TAG = "ubk_tmp_session"
 _disable_pending = False
 _undo_refresh_timer_registered = False
+_orphan_restore: dict | None = None  # names-only data used to repair the scene after an abandoned session
 
 
 def _deferred_disable():
@@ -432,7 +434,7 @@ class CageVisualizationService:
             cls._create_gpu_resources(cage, target.uv_layer, target.settings_cage.skew_image)
             cls._register_draw_handler()
             cls._register_depsgraph_handler(cage)
-            cls._register_undo_handlers()
+            cls._seal_session()
 
             if preview_bake:
                 cls.enable_bake_preview(target)
@@ -452,7 +454,6 @@ class CageVisualizationService:
                     cls.disable(disable_property=False)
                 else:
                     cls._remove_depsgraph_handler()
-                    cls._remove_undo_handlers()
                     cls._remove_draw_handler()
                     cls._release_gpu_resources()
                     cls._cleanup_temporary_collection()
@@ -576,6 +577,8 @@ class CageVisualizationService:
             bake_objects,
             target.settings_cage.max_ray_distance,
         )
+
+        cls._seal_session()
 
         if cls._resolve_runtime_skew_image() is not None:
             cls._link_skew_image_to_material(cage)
@@ -870,7 +873,6 @@ class CageVisualizationService:
             if disable_bake_preview:
                 cls.disable_bake_preview()
             cls._remove_depsgraph_handler()
-            cls._remove_undo_handlers()
             cls._remove_draw_handler()
             cls._release_gpu_resources()
             cls._restore_mode_and_active_object()
@@ -887,7 +889,6 @@ class CageVisualizationService:
             # a runtime that has already been cleared.
             for cleanup in (
                 cls._remove_depsgraph_handler,
-                cls._remove_undo_handlers,
                 cls._remove_draw_handler,
             ):
                 try:
@@ -895,6 +896,7 @@ class CageVisualizationService:
                 except Exception as cleanup_exc:
                     LOG.error(f"Cage handler cleanup failed: {cleanup_exc}")
 
+            cls._safe(cls._scavenge_tagged)
             runtime.clear()
 
             if disable_property:
@@ -1814,30 +1816,6 @@ class CageVisualizationService:
     # ---------------------------------------------------------
 
     @classmethod
-    def _register_undo_handlers(cls) -> None:
-        """Register undo/redo hooks only while cage visualization is active."""
-        for handlers, callback in (
-            (bpy.app.handlers.undo_pre, cls._undo_redo_pre),
-            (bpy.app.handlers.undo_post, cls._undo_redo_post),
-            (bpy.app.handlers.redo_pre, cls._undo_redo_pre),
-            (bpy.app.handlers.redo_post, cls._undo_redo_post),
-        ):
-            if callback not in handlers:
-                handlers.append(callback)
-
-    @classmethod
-    def _remove_undo_handlers(cls) -> None:
-        """Remove all occurrences, including leftovers from script reloads."""
-        for handlers, callback in (
-            (bpy.app.handlers.undo_pre, cls._undo_redo_pre),
-            (bpy.app.handlers.undo_post, cls._undo_redo_post),
-            (bpy.app.handlers.redo_pre, cls._undo_redo_pre),
-            (bpy.app.handlers.redo_post, cls._undo_redo_post),
-        ):
-            while callback in handlers:
-                handlers.remove(callback)
-
-    @classmethod
     def _undo_redo_pre(cls, *_args) -> None:
         """Stop drawing before Blender replaces mesh/evaluated data."""
         runtime = cls._runtime
@@ -1866,16 +1844,10 @@ class CageVisualizationService:
 
     @classmethod
     def _undo_redo_post(cls, *_args) -> None:
-        """Defer restoration until Blender has completed depsgraph evaluation."""
+        """Always reconcile, even when no session is active (redo can bring one back)."""
         global _undo_refresh_timer_registered
-
-        runtime = cls._runtime
-        if runtime is None or not runtime.active or not runtime.undo_refresh_pending:
-            return
-
         if _undo_refresh_timer_registered:
             return
-
         _undo_refresh_timer_registered = True
         bpy.app.timers.register(cls._undo_refresh_timer, first_interval=0.1)
 
@@ -1885,27 +1857,17 @@ class CageVisualizationService:
         _undo_refresh_timer_registered = False
 
         runtime = cls._runtime
-        if runtime is None or not runtime.active or not runtime.undo_refresh_pending:
-            return None
+        if runtime is None or not runtime.active:
+            cls._reset_orphans()
+            return
 
-        cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
-        if cage is None:
-            LOG.warning("Cage object no longer exists after undo/redo; disabling visualization")
-            runtime.undo_refresh_pending = False
-            try:
-                cls.disable()
-            except Exception as exc:
-                LOG.error(f"Failed to disable cage visualization after undo/redo: {exc}")
-            return None
+        problem = cls._session_problem(runtime)
+        if problem is not None:
+            cls._abandon_session(problem)
+            return
 
-        if runtime.cage_edit_mode == CageEditMode.SKEW and not cls._restore_skew_image_after_undo():
-            LOG.warning("Skew image could not be restored after undo; closing skew edit session")
-            runtime.undo_refresh_pending = False
-            try:
-                cls.disable()
-            except Exception as exc:
-                LOG.error(f"Failed to close skew edit session after image invalidation: {exc}")
-            return None
+        if not runtime.undo_refresh_pending:
+            return
 
         runtime.undo_refresh_pending = False
         runtime.undo_suspended = False
@@ -1924,7 +1886,7 @@ class CageVisualizationService:
             runtime.undo_suspended = True
             LOG.error(f"Failed to resume cage visualization after undo/redo: {exc}")
 
-        return None
+        return
 
     # NOTE: https://blender.stackexchange.com/questions/21408/know-when-edit-mode-is-entered-by-script-python
     @classmethod
@@ -1944,3 +1906,179 @@ class CageVisualizationService:
         if handler in bpy.app.handlers.depsgraph_update_post:
             LOG.debug("Unregistering depsgraph handler")
             bpy.app.handlers.depsgraph_update_post.remove(handler)
+
+    # ---------------------------------------------------------
+    # Session integrity (undo / redo safety)
+    # ---------------------------------------------------------
+
+    @staticmethod
+    def _safe(step) -> None:
+        try:
+            step()
+        except Exception as exc:
+            LOG.warning(f"Cage cleanup step failed: {exc}")
+
+    @classmethod
+    def _seal_session(cls) -> None:
+        """Tag every temporary datablock and record the identity of every ID the runtime keeps."""
+        runtime = cls._ensure_runtime()
+        tagged: list[tuple[str, bpy.types.ID]] = []
+        kept: list[tuple[str, bpy.types.ID]] = []
+
+        for setup in (runtime.cage_asset_setup, runtime.cage_clipping_setup):
+            if setup is None:
+                continue
+            tagged += [("objects", o) for o in setup.temporary_objects]
+            tagged += [("materials", m) for m in setup.temporary_materials]
+            tagged += [("node_groups", g) for g in setup.temporary_node_group]
+            refs = (setup.target, setup.cage, setup.projection_cage, setup.projection_target, *(setup.sources or []))
+            kept += [("objects", o) for o in refs if o is not None]
+
+        collection = bpy.data.collections.get(TEMP_COLLECTION_NAME)
+        if collection is not None:
+            tagged.append(("collections", collection))
+        cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
+        if cage is not None:
+            kept.append(("objects", cage))
+
+        runtime.fingerprint.clear()
+        for kind, idb in tagged:
+            try:
+                idb[TMP_TAG] = runtime.session_id  # survives undo/redo and file save
+            except (ReferenceError, TypeError):
+                continue
+        for kind, idb in tagged + kept:
+            try:
+                if idb is None:
+                    return
+                runtime.fingerprint[(kind, idb.name)] = idb.as_pointer()
+            except ReferenceError:
+                continue
+
+    @classmethod
+    def _session_problem(cls, runtime) -> str | None:
+        """Why the session cannot continue after undo/redo, or None if it is intact. Plain data only."""
+        from ..core.controller import BakeController
+
+        project = BakeController.project(bpy.context)
+        if project is None:
+            return "no project"
+
+        vis = project.visualization
+        mode = runtime.cage_edit_mode
+        if vis.skew_edit != (mode == CageEditMode.SKEW) or vis.cage_edit != (mode == CageEditMode.EDIT):
+            return "visualization flags no longer match the session"
+
+        for (kind, name), pointer in runtime.fingerprint.items():
+            idb = getattr(bpy.data, kind).get(name)
+
+            if idb is None:
+                return f"{kind} '{name}' no longer exists"
+            if idb.as_pointer() != pointer:
+                return f"{kind} '{name}' was rebuilt by undo"
+
+        cage = bpy.data.objects.get(runtime.cage_name) if runtime.cage_name else None
+        if cage is None:
+            return "cage object no longer exists"
+
+        expected = {CageEditMode.SKEW: "TEXTURE_PAINT", CageEditMode.EDIT: "WEIGHT_PAINT"}.get(mode)
+
+        if expected is not None and cage.mode != expected:
+            return f"cage is no longer in {expected} mode"
+
+        return None
+
+    @staticmethod
+    def _scavenge_tagged() -> int:
+        """Remove temporary datablocks by tag. Never uses stored Python references."""
+        removed = 0
+        for kind in ("objects", "collections", "materials", "node_groups"):
+            collection = getattr(bpy.data, kind)
+            for idb in [i for i in collection if i.get(TMP_TAG) is not None]:
+                try:
+                    collection.remove(idb)
+                    removed += 1
+                except (ReferenceError, RuntimeError) as exc:
+                    LOG.warning(f"Could not remove temporary {kind} entry: {exc}")
+        return removed
+
+    @staticmethod
+    def _has_tagged_data() -> bool:
+        return any(
+            i.get(TMP_TAG) is not None
+            for kind in ("objects", "collections", "materials", "node_groups")
+            for i in getattr(bpy.data, kind)
+        )
+
+    @staticmethod
+    def _reset_flags() -> None:
+        from ..core.controller import BakeController
+
+        project = BakeController.project(bpy.context)
+        if project is None:
+            return
+        vis = project.visualization
+        vis.refreshing = True  # silences update_edit_* so nothing re-enters disable()
+        try:
+            vis.cage_edit = False
+            vis.skew_edit = False
+        finally:
+            vis.refreshing = False
+
+    @classmethod
+    def _repair_scene(cls, info: dict | None) -> None:
+        """Name-based restoration of what the session changed (visibility, materials, active object)."""
+        if info:
+            for override in info["visibility"].values():
+                cls._safe(override.revert_visibility)
+            cls._safe(lambda: MaterialOverrideService.restore(info["materials"]))
+            obj = bpy.data.objects.get(info["active_name"]) if info["active_name"] else None
+            if obj is not None:
+                bpy.context.view_layer.objects.active = obj
+
+        active = bpy.context.view_layer.objects.active
+        if active is not None and active.mode != "OBJECT":
+            cls._safe(lambda: bpy.ops.object.mode_set(mode="OBJECT"))
+
+    @classmethod
+    def _abandon_session(cls, reason: str) -> None:
+        """Drop a session whose Blender data was replaced by undo/redo, without touching stale references."""
+        global _orphan_restore
+        runtime = cls._ensure_runtime()
+
+        LOG.warning(f"Cage session abandoned after undo/redo: {reason}")
+
+        # 1. Stop everything that could call back into pre-undo data.
+        for step in (cls._remove_depsgraph_handler, cls._remove_draw_handler, cls._release_gpu_resources):
+            cls._safe(step)
+
+        # 2. Forget every datablock wrapper from before the undo. They are never used again.
+        runtime.cage_asset_setup = None
+        runtime.cage_clipping_setup = None
+
+        # 3. Name-based repair, then remove temporary data by tag.
+        _orphan_restore = {
+            "visibility": dict(runtime.visibility),
+            "materials": list(runtime.skew_material_snapshots),
+            "active_name": runtime.active_object_name,
+        }
+        cls._repair_scene(_orphan_restore)
+        cls._scavenge_tagged()
+
+        runtime.clear()
+        cls._reset_flags()
+
+    @classmethod
+    def _reset_orphans(cls) -> None:
+        """Runtime is inactive: clean up what a redo (or a file load) brought back."""
+        from ..core.controller import BakeController
+
+        project = BakeController.project(bpy.context)
+        flags_on = project is not None and (project.visualization.skew_edit or project.visualization.cage_edit)
+        if not flags_on and not cls._has_tagged_data():
+            return
+
+        LOG.warning("Orphaned cage session data found; cleaning up")
+        cls._repair_scene(_orphan_restore)
+        cls._scavenge_tagged()
+        cls._reset_flags()

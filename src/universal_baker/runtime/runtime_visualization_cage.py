@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -25,6 +26,10 @@ class CageEditMode(Enum):
 @dataclass()
 class CageVisualizationRuntime:
     active: bool = False
+
+    session_id: str = ""
+    # (bpy.data collection name, datablock name) -> as_pointer() of every ID kept by the runtime
+    fingerprint: dict[tuple[str, str], int] = field(default_factory=dict)
 
     cage_edit_mode: CageEditMode = CageEditMode.NONE
 
@@ -119,12 +124,16 @@ class CageVisualizationRuntime:
         self.undo_refresh_pending = False
         self.cage_edit_mode = cage_edit_mode
         self.uv_layer = uv_layer
+        self.session_id = uuid.uuid4().hex
 
     def mark_gpu_dirty(self) -> None:
         self.gpu_dirty = True
 
     def clear(self) -> None:
         self.active = False
+
+        self.session_id = ""
+        self.fingerprint = {}
 
         self.cage_edit_mode = CageEditMode.NONE
 
