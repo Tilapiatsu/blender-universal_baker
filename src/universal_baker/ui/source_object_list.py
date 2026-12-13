@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import bpy
 
-from ..constant import ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
+from ..constant import ICON_COLLECTION, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
+from .list import draw_indent
 
 
 class UBK_UL_SourceObjectList(bpy.types.UIList):
@@ -33,6 +34,7 @@ class UBK_UL_SourceObjectList(bpy.types.UIList):
         """Draw one object row."""
 
         row = layout.row(align=True)
+        draw_indent(item, row, "expanded", 0, len(item.collection_objects))
 
         row.prop(item, "enabled", text="")
 
@@ -40,13 +42,35 @@ class UBK_UL_SourceObjectList(bpy.types.UIList):
         if not item.enabled:
             row.enabled = False
 
-        obj = item.object
+        if item.use_collection:
+            self.draw_collection(layout, item)
+        else:
+            self.draw_object(row, item.object)
 
+    def draw_collection(self, layout, item):
+        col = layout.column(align=True)
+        if not item.enabled:
+            col.enabled = False
+
+        if item.collection is None or len(item.collection_objects) == 0:
+            col.label(text="<Missing or Empty Collection>", icon="ERROR")
+            return
+
+        col.label(text=f"{item.collection.name}", icon=ICON_COLLECTION)
+
+        if not item.expanded:
+            return
+
+        objs = item.collection_objects
+        for o in objs:
+            col.label(text=f"{o.object.name}", icon=ICON_SOURCE_OBJECT)
+
+    def draw_object(self, layout, obj):
         if obj is not None:
-            row.prop(obj, "name", text="", emboss=False, icon=ICON_SOURCE_OBJECT)
+            layout.prop(obj, "name", text="", emboss=False, icon=ICON_SOURCE_OBJECT)
 
         else:
-            row.label(text="<Missing Object>", icon="ERROR")
+            layout.label(text="<Missing Object>", icon="ERROR")
 
     def draw_filter(self, context, layout):
         """Reserved for future filtering options."""

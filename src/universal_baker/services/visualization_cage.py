@@ -245,6 +245,8 @@ def update_active_source(self, context):
         return
 
     bpy.ops.object.select_all(action="DESELECT")
+    if source.use_collection:
+        return
     source.object.select_set(True)
 
 
@@ -387,10 +389,8 @@ class CageVisualizationService:
             target_original=target.object,
             cage_object=cage,
             is_cage_generated=True,
-            source_objects=target.source_object_list,
+            source_objects=target.enabled_source_object_list,
         )
-
-        # TODO: Need to properly bind the Skew Image to the bake portal shader
 
         asset_portal = AssetExtrenal(filepath=BAKE_PORTAL_PREVIEW_ASSET_PATH)
         asset_projection_cage = AssetExtrenal(filepath=BAKE_PROJECTION_CAGE_PATH)
@@ -570,7 +570,7 @@ class CageVisualizationService:
             target_original=target.object,
             cage_object=cage,
             is_cage_generated=True,
-            source_objects=target.source_object_list,
+            source_objects=target.enabled_source_object_list,
         )
         runtime.cage_clipping_setup = AssetExternalCageClippingSetup.prepare(
             asset_clipping,

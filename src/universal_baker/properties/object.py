@@ -19,9 +19,13 @@ def get_uv_layer(self, context, edit_text):
     return [uv.name for uv in self.object.data.uv_layers]
 
 
-class UBK_SourceObject(PropertyGroup):
+class UBK_SourceCollectionObject(PropertyGroup):
     """Source object property"""
 
+    object: PointerProperty(name="Source Object", type=bpy.types.Object)
+
+
+class UBK_SourceObject(PropertyGroup):
     uuid: StringProperty()
 
     enabled: BoolProperty(
@@ -33,6 +37,10 @@ class UBK_SourceObject(PropertyGroup):
     )
 
     object: PointerProperty(name="Source Object", type=bpy.types.Object)
+
+    use_collection: BoolProperty(default=False)
+    collection: PointerProperty(type=bpy.types.Collection)
+    collection_objects: CollectionProperty(type=UBK_SourceCollectionObject)
 
 
 class UBK_TargetObject(PropertyGroup):
@@ -64,6 +72,7 @@ class UBK_TargetObject(PropertyGroup):
     image: PointerProperty(type=bpy.types.Image)
 
     source_objects: CollectionProperty(type=UBK_SourceObject)
+
     active_source_object_index: IntProperty(default=0, update=update_active_source)
 
     uv_layer: StringProperty(
@@ -81,13 +90,38 @@ class UBK_TargetObject(PropertyGroup):
 
     @property
     def source_object_list(self) -> list[bpy.types.Object]:
-        object_list: list[bpy.types.Object] = [o.object for o in self.source_objects if o.enabled and o is not None]
+        object_list: list[bpy.types.Object] = []
+
+        for o in self.source_objects:
+            if o.use_collection:
+                object_list += [col_source.object for col_source in o.collection_objects if col_source is not None]
+            else:
+                if o.object is None:
+                    continue
+                object_list.append(o.object)
+
+        return object_list
+
+    @property
+    def enabled_source_object_list(self) -> list[bpy.types.Object]:
+        object_list: list[bpy.types.Object] = []
+
+        for o in self.source_objects:
+            if not o.enabled:
+                continue
+
+            if o.use_collection:
+                object_list += [col_source.object for col_source in o.collection_objects if col_source is not None]
+            else:
+                if o.object is None:
+                    continue
+                object_list.append(o.object)
 
         return object_list
 
     @property
     def have_source(self) -> bool:
-        return len(self.source_object_list) > 0
+        return len(self.enabled_source_object_list) > 0
 
     @property
     def is_uv_layer_valid(self):
@@ -103,6 +137,7 @@ class UBK_TargetObject(PropertyGroup):
 
 
 classes = (
+    UBK_SourceCollectionObject,
     UBK_SourceObject,
     UBK_TargetObject,
 )

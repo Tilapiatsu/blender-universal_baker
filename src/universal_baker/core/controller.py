@@ -131,6 +131,10 @@ class BakeController:
     def remove_source_object(cls, context: bpy.types.Context, index: int):
         ProjectService.remove_source_object(context, index)
 
+    @classmethod
+    def add_selected_source_collection_objects(cls, context: bpy.types.Context):
+        return ProjectService.add_selected_source_collection_objects(context)
+
     # ---------------------------------------------------------
     # Skew Correction
     # ---------------------------------------------------------

@@ -40,7 +40,7 @@ class ScenePrepare:
 
             LOG.debug(f"Prepare Object {obj.object.name}")
 
-            source_objects = [s.object for s in obj.source_objects if s.enabled and s.object is not None]
+            source_objects = obj.enabled_source_object_list
 
             for s in source_objects:
                 # NOTE: Set source object invisible to camera

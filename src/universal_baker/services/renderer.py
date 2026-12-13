@@ -5,8 +5,6 @@ from contextlib import ExitStack
 import bpy
 
 from ..constant import LOG
-from ..enum.image_layout import ImageLayout
-from ..resources.image import ImageResource
 from ..resources.scene_view_transform import SceneViewTransform
 from ..runtime.context_bake import BakeContext
 from ..runtime.render_settings import RenderSettings
@@ -244,7 +242,7 @@ class RendererService:
         # Remove all object if necessary
         cls.clear_bake_collection(bake_collection)
 
-        # Link Objets
+        # Link Target Objets
         bake_collection.objects.link(ctx.target)
 
         if ctx.cage is not None:
@@ -325,6 +323,7 @@ class RendererService:
             uv = ctx.target.data.uv_layers.get(ctx.task.uv_layer)
             if uv is None:
                 raise RuntimeError(f"UV map '{ctx.task.uv_layer}' does not exist on '{ctx.target.name}'")
+
             ctx.target.data.uv_layers.active = uv
         elif ctx.destination.blender_target == "IMAGE_TEXTURES":
             raise RuntimeError("Image baking requires a valid UV map")
@@ -333,9 +332,11 @@ class RendererService:
             attribute = ctx.color_attribute
             if attribute is None:
                 raise RuntimeError("Color attribute destination was not prepared")
+
             active = ctx.target.data.color_attributes.get(attribute.name)
             if active is None:
                 raise RuntimeError(f"Color attribute '{attribute.name}' disappeared before baking")
+
             try:
                 ctx.target.data.color_attributes.active_color = active
             except (AttributeError, TypeError, ValueError):

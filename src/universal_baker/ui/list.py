@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..constant import ICON_BAKE, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
+from ..constant import ICON_BAKE, ICON_COLLECTION, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
 
 
 def draw_target_objects(layout, bake_group, prop_name: str, indent: int):
@@ -30,7 +30,10 @@ def draw_source_objects(layout, target_object, indent: int):
         row.prop(source, "enabled", text="")
         row = row.row(align=True)
         row.enabled = source.enabled
-        row.label(text=source.object.name, icon=ICON_SOURCE_OBJECT)
+        if source.use_collection:
+            row.label(text=source.collection.name, icon=ICON_COLLECTION)
+        else:
+            row.label(text=source.object.name, icon=ICON_SOURCE_OBJECT)
 
 
 def draw_indent(item, layout, prop_name: str, indent: int, sub_item_count: int, draw_indent: bool = True):

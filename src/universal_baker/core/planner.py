@@ -65,7 +65,7 @@ class ExecutionPlanner:
 
             for obj in active_targets:
                 if obj.have_source:
-                    bg_objects += obj.source_object_list
+                    bg_objects += obj.enabled_source_object_list
                 else:
                     bg_objects.append(obj.object)
 
@@ -73,7 +73,7 @@ class ExecutionPlanner:
                     BakeTargets(
                         uuid=obj.uuid,
                         target=obj.object,
-                        sources=obj.source_object_list,
+                        sources=obj.enabled_source_object_list,
                     )
                 )
 
@@ -235,7 +235,7 @@ class ExecutionPlanner:
                         output_context=output_context,
                         color_management_info=baker_producer.color_management_info,
                         target_object_uuid=obj.uuid,
-                        sources=obj.source_object_list,
+                        sources=obj.enabled_source_object_list,
                         bg_objects=bg_objects,
                         producer=baker_producer,
                         settings=settings,

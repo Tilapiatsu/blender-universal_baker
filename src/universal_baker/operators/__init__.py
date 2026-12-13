@@ -12,6 +12,7 @@ from . import (
     baker_remove,
     cage_auto_fit,
     custom_baker_refresh,
+    find_target_source_pair,
     group_add,
     group_remove,
     log_clear,
@@ -21,6 +22,7 @@ from . import (
     packer_add,
     packer_remove,
     skew_correction_remove,
+    source_collection_object_add,
     source_object_add,
     source_object_remove,
     target_object_add,
@@ -28,6 +30,7 @@ from . import (
 )
 
 modules = (
+    source_collection_object_add,
     source_object_add,
     source_object_remove,
     target_object_add,
@@ -46,6 +49,7 @@ modules = (
     packer_add,
     packer_remove,
     bake_cancel,
+    find_target_source_pair,
     pack_all,
     pack_selected,
     pack_mapping_fix,

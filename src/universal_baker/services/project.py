@@ -5,6 +5,7 @@ from uuid import uuid4
 import bpy
 
 from ..constant import LOG
+from ..properties.object import UBK_SourceObject, UBK_TargetObject
 from ..runtime.runtime_manager import RuntimeManager
 from .collection_bake_group import BakeGroupService
 from .collection_target_object import TargetObjectService
@@ -198,6 +199,86 @@ class ProjectService:
             target_object.active_source_object_index,
             len(target_object.source_objects) - 1,
         )
+
+    @classmethod
+    def add_selected_source_collection_objects(cls, context):
+        project = ProjectService.get(context)
+
+        if not project.bake_groups:
+            return
+
+        bake_group = BakeGroupService.active(project)
+
+        if not bake_group:
+            return
+
+        target_object = TargetObjectService.active(bake_group)
+
+        if not target_object:
+            return
+
+        collection = context.collection
+
+        if collection is None:
+            return
+
+        for item in target_object.source_objects:
+            if item.collection == collection:
+                return item
+
+        item = target_object.source_objects.add()
+        item.collection = collection
+        item.uuid = str(uuid4())
+        item.use_collection = True
+
+        source_list = target_object.source_object_list
+        cls._get_source_collection_objects(target_object, item, source_list)
+
+        if len(item.collection_objects) == 0:
+            target_object.source_objects.remove(item)
+            return None
+
+        target_object.active_source_object_index = len(target_object.source_objects) - 1
+
+        return item
+
+    @classmethod
+    def _get_source_collection_objects(
+        cls,
+        target_object: UBK_TargetObject,
+        source_object: UBK_SourceObject,
+        source_list: list[bpy.types.Object],
+    ) -> None:
+        source_object.collection_objects.clear()
+        if source_object.collection is None:
+            return
+
+        cls._add_collection_objects(target_object, source_object, source_object.collection, source_list)
+
+    @classmethod
+    def _add_collection_objects(
+        cls,
+        target_object: UBK_TargetObject,
+        source_object: UBK_SourceObject,
+        collection: bpy.types.Collection | None,
+        source_list: list[bpy.types.Object],
+    ) -> None:
+        if collection is None:
+            return
+
+        for o in source_object.collection.objects:
+            if o == target_object.object:
+                LOG.warning(f"Skipping target object {o.name}")
+                continue
+            if o in source_list:
+                LOG.warning(f"Skipping source object {o.name} already a source")
+                continue
+
+            object = source_object.collection_objects.add()
+            object.object = o
+
+        for c in source_object.collection.children:
+            cls._add_collection_objects(target_object, source_object, c, source_list)
 
     @staticmethod
     def clear(context):
