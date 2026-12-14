@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC
 from abc import abstractmethod
 from typing import Generic
-from typing import Iterator
+from collections.abc import Iterator
 from typing import TypeVar
 
 T = TypeVar("T")
@@ -118,3 +118,10 @@ class PropertyCollectionService(ABC, Generic[T]):
     @classmethod
     def get(cls, owner, name) -> T | None:
         return cls.collection(owner).get(name)
+
+    @classmethod
+    def get_index(cls, owner, index: int) -> T | None:
+        if index > len(cls.collection(owner)) - 1 or index < 0:
+            return None
+
+        return cls.collection(owner)[index]

@@ -30,6 +30,7 @@ from ..runtime.task_ownership_mask import UvOwnershipTask
 from ..runtime.task_pack import PackingChannel, PackingTask
 from ..runtime.tile_set import TileSet
 from ..runtime.uv_ownership_mask import UvOwnershipMask
+from ..services.project import ProjectService
 from ..services.uv import UVService
 
 
@@ -65,6 +66,7 @@ class ExecutionPlanner:
 
             for obj in active_targets:
                 if obj.have_source:
+                    ProjectService.refresh_all_source_collection_objects(bpy.context, obj)
                     bg_objects += obj.enabled_source_object_list
                 else:
                     bg_objects.append(obj.object)

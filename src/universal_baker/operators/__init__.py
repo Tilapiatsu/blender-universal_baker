@@ -23,6 +23,7 @@ from . import (
     packer_remove,
     skew_correction_remove,
     source_collection_object_add,
+    source_collection_object_refresh,
     source_object_add,
     source_object_remove,
     target_object_add,
@@ -31,6 +32,7 @@ from . import (
 
 modules = (
     source_collection_object_add,
+    source_collection_object_refresh,
     source_object_add,
     source_object_remove,
     target_object_add,

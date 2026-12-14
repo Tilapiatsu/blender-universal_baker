@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import bpy
 
-from ..constant import ICON_COLLECTION, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
+from ..constant import ICON_COLLECTION, ICON_REFRESH, ICON_SOURCE_OBJECT, ICON_TARGET_OBJECT
 from .list import draw_indent
 
 
@@ -43,11 +43,11 @@ class UBK_UL_SourceObjectList(bpy.types.UIList):
             row.enabled = False
 
         if item.use_collection:
-            self.draw_collection(layout, item)
+            self.draw_collection(layout, item, index)
         else:
             self.draw_object(row, item.object)
 
-    def draw_collection(self, layout, item):
+    def draw_collection(self, layout, item, index):
         col = layout.column(align=True)
         if not item.enabled:
             col.enabled = False
@@ -56,7 +56,9 @@ class UBK_UL_SourceObjectList(bpy.types.UIList):
             col.label(text="<Missing or Empty Collection>", icon="ERROR")
             return
 
-        col.label(text=f"{item.collection.name}", icon=ICON_COLLECTION)
+        row = col.row(align=True)
+        row.label(text=f"{item.collection.name}", icon=ICON_COLLECTION)
+        row.operator("ubk.refresh_source_collection_object", text="", icon=ICON_REFRESH).index = index
 
         if not item.expanded:
             return

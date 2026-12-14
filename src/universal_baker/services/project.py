@@ -1,4 +1,5 @@
 from __future__ import annotations
+from universal_baker.services.collection_source_object import SourceObjectService
 
 from uuid import uuid4
 
@@ -232,7 +233,7 @@ class ProjectService:
         item.use_collection = True
 
         source_list = target_object.source_object_list
-        cls._get_source_collection_objects(target_object, item, source_list)
+        cls._get_source_collection_objects(target_object, item)
 
         if len(item.collection_objects) == 0:
             target_object.source_objects.remove(item)
@@ -243,13 +244,46 @@ class ProjectService:
         return item
 
     @classmethod
+    def refresh_source_collection_object(cls, context: bpy.types.Context, index: int):
+        project = ProjectService.get(context)
+
+        if not project.bake_groups:
+            return False
+
+        bake_group = BakeGroupService.active(project)
+
+        if not bake_group:
+            return False
+
+        target_object = TargetObjectService.active(bake_group)
+
+        if not target_object:
+            return False
+
+        source_object = SourceObjectService.get_index(target_object, index)
+
+        if source_object is None:
+            return False
+
+        cls._get_source_collection_objects(target_object, source_object)
+
+        return True
+
+    @classmethod
+    def refresh_all_source_collection_objects(cls, context: bpy.types.Context, target: UBK_TargetObject):
+        for i in range(len(target.source_objects)):
+            cls.refresh_source_collection_object(context, i)
+
+    @classmethod
     def _get_source_collection_objects(
         cls,
         target_object: UBK_TargetObject,
         source_object: UBK_SourceObject,
-        source_list: list[bpy.types.Object],
     ) -> None:
         source_object.collection_objects.clear()
+
+        source_list = target_object.source_object_list
+
         if source_object.collection is None:
             return
 

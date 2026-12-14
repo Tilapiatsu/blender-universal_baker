@@ -135,6 +135,10 @@ class BakeController:
     def add_selected_source_collection_objects(cls, context: bpy.types.Context):
         return ProjectService.add_selected_source_collection_objects(context)
 
+    @classmethod
+    def refresh_source_collection_object(cls, context: bpy.types.Context, index: int):
+        return ProjectService.refresh_source_collection_object(context, index)
+
     # ---------------------------------------------------------
     # Skew Correction
     # ---------------------------------------------------------

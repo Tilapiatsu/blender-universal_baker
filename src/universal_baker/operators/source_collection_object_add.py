@@ -16,7 +16,7 @@ class UBK_OT_SourceCollectionObjectAdd(UBK_OT_Base):
 
     @classmethod
     def poll(cls, context):
-        """Only available when mesh objects are selected."""
+        """Only available when a collection is selected."""
 
         return bpy.context.collection is not None
 

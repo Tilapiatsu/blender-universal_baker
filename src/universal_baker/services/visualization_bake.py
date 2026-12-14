@@ -465,6 +465,14 @@ class BakeVisualizationService:
     # ------------------------------------------------------------------
     @classmethod
     def _begin(cls, data: PreviewData | DisplayData) -> None:
+        # NOTE: Refresh all Collection Source before preview
+        from ..core.controller import BakeController
+        from ..services.project import ProjectService
+
+        bake_group = BakeController.get_bake_group_from_uuid(data.bake_group_uuid)
+        if bake_group is not None:
+            for target in bake_group.target_objects:
+                ProjectService.refresh_all_source_collection_objects(bpy.context, target)
 
         if cls._runtime is None:
             return
@@ -669,6 +677,7 @@ class BakeVisualizationService:
         from ..core.controller import BakeController
 
         overrides = []
+        overriden_objects = []
         bake_group = BakeController.active_bake_group(bpy.context)
         if bake_group is None:
             raise RuntimeError("No active Bake Group")
@@ -676,10 +685,23 @@ class BakeVisualizationService:
         for target in bake_group.target_objects:
             visibility_override = VisibilityOverride(target.object, viewport=True, show=True)
             overrides.append(visibility_override)
+            overriden_objects.append(target.object)
 
             for source in target.source_object_list:
                 visibility_override = VisibilityOverride(source, viewport=False, show=False)
                 overrides.append(visibility_override)
+                overriden_objects.append(source)
+
+        for o in bpy.context.scene.objects:
+            if o in overriden_objects:
+                continue
+
+            visibility_override = VisibilityOverride(
+                obj=o,
+                viewport=False,
+            )
+
+            overrides.append(visibility_override)
 
         return overrides
 
