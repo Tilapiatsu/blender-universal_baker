@@ -380,6 +380,8 @@ class UBK_PT_TargetObjectPanel(UBK_PT_MainPanel, bpy.types.Panel):
         if active_bake_group is None:
             return
 
+        box.operator("ubk.find_target_source_pair", icon="ZOOM_PREVIOUS")
+
         box.template_list(
             "UBK_UL_TargetObjectList",
             "",

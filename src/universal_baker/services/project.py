@@ -1,13 +1,14 @@
 from __future__ import annotations
-from universal_baker.services.collection_source_object import SourceObjectService
 
 from uuid import uuid4
 
 import bpy
 
 from ..constant import LOG
+from ..properties.bake_group import UBK_BakeGroup
 from ..properties.object import UBK_SourceObject, UBK_TargetObject
 from ..runtime.runtime_manager import RuntimeManager
+from ..services.collection_source_object import SourceObjectService
 from .collection_bake_group import BakeGroupService
 from .collection_target_object import TargetObjectService
 
@@ -53,13 +54,14 @@ class ProjectService:
                 project.visualization.refreshing = False
 
     @staticmethod
-    def add_target_object(context, obj: bpy.types.Object):
+    def add_target_object(context, obj: bpy.types.Object, bake_group: UBK_BakeGroup | None = None):
         project = ProjectService.get(context)
 
         if not project.bake_groups:
             return
 
-        bake_group = BakeGroupService.active(project)
+        if bake_group is None:
+            bake_group = BakeGroupService.active(project)
 
         if not bake_group:
             return
@@ -150,7 +152,7 @@ class ProjectService:
         return created
 
     @staticmethod
-    def add_source_object(context, obj: bpy.types.Object):
+    def add_source_object(context, obj: bpy.types.Object, target_object: UBK_TargetObject | None = None):
         project = ProjectService.get(context)
 
         if not project.bake_groups:
@@ -161,7 +163,8 @@ class ProjectService:
         if not bake_group:
             return
 
-        target_object = TargetObjectService.active(bake_group)
+        if target_object is None:
+            target_object = TargetObjectService.active(bake_group)
 
         if not target_object:
             return
@@ -202,6 +205,40 @@ class ProjectService:
         )
 
     @classmethod
+    def add_source_collection_objects(cls, context, target_object: UBK_TargetObject, collection: bpy.types.Collection):
+        project = ProjectService.get(context)
+
+        if not project.bake_groups:
+            return
+
+        bake_group = BakeGroupService.active(project)
+
+        if not bake_group:
+            return
+
+        if collection is None:
+            return
+
+        for item in target_object.source_objects:
+            if item.collection == collection:
+                return item
+
+        item = target_object.source_objects.add()
+        item.collection = collection
+        item.uuid = str(uuid4())
+        item.use_collection = True
+
+        cls._get_source_collection_objects(target_object, item)
+
+        if len(item.collection_objects) == 0:
+            target_object.source_objects.remove(item)
+            return None
+
+        target_object.active_source_object_index = len(target_object.source_objects) - 1
+
+        return item
+
+    @classmethod
     def add_selected_source_collection_objects(cls, context):
         project = ProjectService.get(context)
 
@@ -232,7 +269,6 @@ class ProjectService:
         item.uuid = str(uuid4())
         item.use_collection = True
 
-        source_list = target_object.source_object_list
         cls._get_source_collection_objects(target_object, item)
 
         if len(item.collection_objects) == 0:
