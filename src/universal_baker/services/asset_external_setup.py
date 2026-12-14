@@ -130,12 +130,11 @@ class AssetExternalSetupBase:
     @staticmethod
     def _copy_material(prototype: bpy.types.Object, obj: bpy.types.Object, setup: AssetSetup) -> None:
         material = prototype.active_material
-        setup.temporary_materials.append(material)
 
         if material is None:
             return
-            raise ExternalAssetSetupError("Custom baker prototype does not have an active material.")
 
+        setup.temporary_materials.append(material)
         material_copy = material.copy()
         if material_copy.use_nodes and material_copy.node_tree is not None:
             ModifierInjectionService.make_node_groups_local(material_copy.node_tree)

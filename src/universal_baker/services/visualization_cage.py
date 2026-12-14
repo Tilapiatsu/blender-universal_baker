@@ -1942,18 +1942,29 @@ class CageVisualizationService:
             kept.append(("objects", cage))
 
         runtime.fingerprint.clear()
-        for kind, idb in tagged:
+
+        def usable(idb) -> bool:
+            if idb is None:
+                return False
+            try:
+                idb.name  # raises ReferenceError for a removed datablock
+            except ReferenceError:
+                return False
+            return True
+
+        tagged = [(kind, idb) for kind, idb in tagged if usable(idb)]
+        kept = [(kind, idb) for kind, idb in kept if usable(idb)]
+
+        for _kind, idb in tagged:
             try:
                 idb[TMP_TAG] = runtime.session_id  # survives undo/redo and file save
-            except (ReferenceError, TypeError):
-                continue
+            except (ReferenceError, TypeError) as exc:
+                LOG.warning(f"Could not tag temporary datablock '{idb.name}': {exc}")
+
         for kind, idb in tagged + kept:
-            try:
-                if idb is None:
-                    return
-                runtime.fingerprint[(kind, idb.name)] = idb.as_pointer()
-            except ReferenceError:
-                continue
+            runtime.fingerprint[(kind, idb.name)] = idb.as_pointer()
+
+        LOG.debug(f"Cage session sealed: {len(runtime.fingerprint)} datablocks fingerprinted")
 
     @classmethod
     def _session_problem(cls, runtime) -> str | None:
