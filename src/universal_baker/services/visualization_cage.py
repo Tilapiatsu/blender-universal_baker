@@ -123,6 +123,7 @@ def set_bake_preview(value: bool):
 
 
 def update_cage_color(self, context):
+    CageVisualizationService._update_cage_color()
     for window in bpy.context.window_manager.windows:
         for area in window.screen.areas:
             if area.type == "VIEW_3D":
@@ -1384,8 +1385,11 @@ class CageVisualizationService:
         from ..core.controller import BakeController
 
         project = BakeController.project(bpy.context)
+        if project is None:
+            return
 
-        cls._cage_color = project.visualization.cage_color
+        # Copy: cage_color is a live view on scene memory, which undo frees.
+        cls._cage_color = tuple(float(c) for c in project.visualization.cage_color)
 
     @classmethod
     def _refresh_cage_color(cls) -> None:
@@ -1877,6 +1881,7 @@ class CageVisualizationService:
             # Re-register drawing only after the restored object is available.
             # The next draw callback rebuilds shaders, textures and batches in
             # a valid viewport draw context.
+            cls._update_cage_color()
             cls._register_draw_handler()
             for window in bpy.context.window_manager.windows:
                 for area in window.screen.areas:
