@@ -29,10 +29,30 @@ class Dispatcher:
             del self._sinks[name]
 
     def dispatch(self, event: LogEvent) -> None:
-        for sink in self._sinks.values():
-            if sink.accepts(event):
-                sink.write(event)
+        for name, sink in list(self._sinks.items()):
+            try:
+                if sink.accepts(event):
+                    sink.write(event)
+            except Exception as exc:
+                # A failing sink must never reach the caller or starve the other sinks.
+                self._report_failure(name, exc)
+
+    def _report_failure(self, name: str, exc: Exception) -> None:
+        reported = self.__dict__.setdefault("_reported", set())
+        if name in reported:
+            return
+        reported.add(name)
+        try:
+            import sys
+
+            if sys.__stderr__ is not None:
+                print(f"[UniversalBaker] log sink '{name}' failed: {exc}", file=sys.__stderr__)
+        except Exception:
+            pass
 
     def close(self):
         for sink in self._sinks.values():
-            sink.close()
+            try:
+                sink.close()
+            except Exception:
+                pass

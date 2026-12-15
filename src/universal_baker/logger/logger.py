@@ -20,6 +20,12 @@ class Logger:
         self.scope_manager = ScopeManager(emit_callback=self._emit_scope_event)
 
     def log(self, severity, message, **kwargs):
+        try:
+            self._log(severity, message, **kwargs)
+        except Exception:
+            pass  # logging must never break a feature
+
+    def _log(self, severity, message, **kwargs):
         scope = self.scope_manager.current
 
         kwargs.setdefault("display_in_ui", False)
