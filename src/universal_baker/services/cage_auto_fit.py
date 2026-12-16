@@ -31,6 +31,8 @@ class CageFitParams:
     optimize_offset: bool = True
     verify: bool = True
     max_passes: int = 4
+    gap_share: float = 0.5  # 0 = off. Fraction of the distance to the opposing surface the cage may use
+    min_offset: float = 0.0  # world units, floor for the offset in free areas
     debug: bool = False
 
 
@@ -85,18 +87,22 @@ class CageAutoFitService:
         cap_local = s.cap / mean_scale
 
         base = cls._base_distances(s, params.margin_ratio, abs_margin, params.optimize_offset)
+        if params.optimize_offset and params.min_offset > 0.0:
+            base = np.maximum(base, params.min_offset / mean_scale)
+
         lowered = conflicts = 0
         hi = cap = base
+        lo = base
         if params.optimize_offset:
             d = cls._raise_with_slope(base, s.edges, s.edge_len, params.slope)  # smooth clearance field
             hi, cap, conflicts = cls._upper_bound(s, base, params, source_bvh)
+            lo = np.minimum(base, hi)  # clearance only as far as separation allows
             lowered = int((d > hi + 1e-12).sum())
-            d = cls._project(np.minimum(d, hi), base, hi, s.edges, s.edge_len, params.slope)
+            d = cls._project(np.minimum(d, hi), lo, hi, s.edges, s.edge_len, params.slope)
         else:
             d = base
 
         overlaps, passes, extrusion = 0, 0, 0.0
-        lo = base
         for passes in range(1, params.max_passes + 1):
             extrusion, weights = cls._to_weights(d)
             cls._apply(context, target, extrusion, weights)
@@ -279,12 +285,14 @@ class CageAutoFitService:
     @classmethod
     def _upper_bound(cls, s: _Samples, base: np.ndarray, p: CageFitParams, source_bvh: BVHTree):
         cap = np.full(s.n_verts, np.inf)
+        if p.gap_share > 0.0:
+            cap = np.minimum(cap, cls._separation_cap(s, p))
         if p.fold_limit > 0.0:
             cap = np.minimum(cap, s.fold * p.fold_limit)
         if p.occlusion > 0.0:
             cap = np.minimum(cap, cls._occlusion_cap(s, base, p, source_bvh))
-        hi = np.maximum(base, cap)  # the hard clearance always wins
-        return hi, cap, int((cap < base).sum())
+        # The ceiling wins: clearance is sacrificed where the cage would cross an opposing surface.
+        return cap, cap, int((cap < base).sum())
 
     @staticmethod
     def _occlusion_cap(s: _Samples, base: np.ndarray, p: CageFitParams, source_bvh: BVHTree) -> np.ndarray:
@@ -325,6 +333,43 @@ class CageAutoFitService:
 
         second = np.partition(room, 1, axis=1)[:, 1]  # needs two rays to agree
         return base + p.occlusion * second / s.vscale
+
+    @staticmethod
+    def _separation_cap(s: _Samples, p: CageFitParams) -> np.ndarray:
+        """gap_share x distance to the nearest opposing surface of the TARGET itself (cone of rays).
+
+        Uses only the low poly, so overlapping or clipping high-poly geometry cannot disturb it.
+        """
+        n = s.n_verts
+        eps = 5e-4 * s.cap
+        start = s.vpos_w + s.vdir * eps
+
+        helper = np.zeros((n, 3))
+        flat = np.abs(s.vdir[:, 0]) < 0.9
+        helper[flat, 0] = 1.0
+        helper[~flat, 1] = 1.0
+        tangent = np.cross(s.vdir, helper)
+        tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-12)
+        bitangent = np.cross(s.vdir, tangent)
+
+        k = max(p.cone_rays, 1)
+        polar = np.concatenate(([0.0], np.radians(p.cone_angle) * np.sqrt((np.arange(k) + 0.5) / k)))
+        azim = np.concatenate(([0.0], np.arange(k) * 2.399963))
+        rays = np.cos(polar)[None, :, None] * s.vdir[:, None, :] + np.sin(polar)[None, :, None] * (
+            np.cos(azim)[None, :, None] * tangent[:, None, :] + np.sin(azim)[None, :, None] * bitangent[:, None, :]
+        )
+
+        gap = np.full(n, np.inf)
+        starts, ray_list, cos_polar = start.tolist(), rays.tolist(), np.cos(polar)
+        for i in range(n):
+            best = np.inf
+            for j in range(k + 1):
+                h = s.target_bvh.ray_cast(starts[i], ray_list[i][j], s.cap)
+                if h[0] is not None:
+                    best = min(best, (h[3] + eps) * cos_polar[j])  # room along the displacement direction
+            gap[i] = best
+
+        return p.gap_share * gap / s.vscale
 
     @staticmethod
     def _raise_with_slope(d, edges, edge_len, slope, max_iters: int = 200) -> np.ndarray:
@@ -377,8 +422,9 @@ class CageAutoFitService:
         if raise_tris:
             ids = np.setdiff1d(np.unique(s.tris[raise_tris].ravel()), lower_ids)
             inc = np.maximum(abs_local, 0.25 * d[ids])
-            lo[ids] = np.maximum(lo[ids], np.minimum(d[ids] + inc, np.maximum(d[ids], cap_local)))
-            hi = np.maximum(hi, lo)
+            raised = np.minimum(d[ids] + inc, np.maximum(d[ids], cap_local))
+            lo[ids] = np.maximum(lo[ids], np.minimum(raised, hi[ids]))  # never above the separation ceiling
+        lo = np.minimum(lo, hi)
         return np.clip(d, lo, hi), lo, hi
 
     # ------------------------------------------------------------------ apply / verify / debug

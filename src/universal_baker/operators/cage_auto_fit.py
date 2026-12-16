@@ -18,18 +18,18 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
         name="Sampling", default=2, min=0, max=6, description="Samples per triangle (0 = corners only, 2 = 10 samples)"
     )
     margin_ratio: FloatProperty(
-        name="Margin", default=0.05, min=0.0, max=1.0, description="Extra clearance, relative to the measured distance"
+        name="Margin", default=0.001, min=0.0, max=1.0, description="Extra clearance, relative to the measured distance"
     )
     search_distance: FloatProperty(
         name="Search Distance",
-        default=0.0,
+        default=0.1,
         min=0.0,
         subtype="DISTANCE",
         description="Ignore sources farther than this above the target (0 = target diagonal)",
     )
     slope: FloatProperty(
         name="Max Slope",
-        default=1.0,
+        default=0.3,
         min=0.1,
         max=5.0,
         description="How fast the offset may change over the surface. Lower = smoother cage, but farther from the sources",
@@ -41,7 +41,7 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
     )
     verify: BoolProperty(
         name="Verify",
-        default=True,
+        default=False,
         description="Check the evaluated cage against the sources and widen the margin if needed",
     )
     fold_limit: FloatProperty(
@@ -59,6 +59,21 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
         max=1.0,
         description="Limit the offset to this fraction of the free room measured above the cleared position "
         "with a cone of rays. 0 = off",
+    )
+    gap_share: FloatProperty(
+        name="Separation",
+        default=0.5,
+        min=0.0,
+        max=1.0,
+        description="Fraction of the distance to the opposing surface (the other lip, the other wall of a groove) "
+        "the cage may use. Where surfaces touch the cage collapses onto the target. 0 = off",
+    )
+    min_offset: FloatProperty(
+        name="Min Offset",
+        default=0.0,
+        min=0.0,
+        subtype="DISTANCE",
+        description="Minimum cage offset in free areas (separation still wins near contacts)",
     )
     cone_angle: FloatProperty(name="Cone Angle", default=25.0, min=5.0, max=60.0)
     debug: BoolProperty(
@@ -91,9 +106,11 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             "occlusion",
             "cone_angle",
             "fold_limit",
-            "optimize_offset",
-            "verify",
-            "debug",
+            "gap_share",
+            "min_offset",
+            # "optimize_offset",
+            # "verify",
+            # "debug",
         ):
             col.prop(self, name)
         col.label(text="Existing UBK_OFFSET weights will be overwritten.", icon="INFO")
@@ -110,6 +127,8 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
             cone_angle=self.cone_angle,
             optimize_offset=self.optimize_offset,
             verify=self.verify,
+            gap_share=self.gap_share,
+            min_offset=self.min_offset,
             debug=self.debug,
         )
         try:
@@ -124,8 +143,8 @@ class UBK_OT_CageAutoFit(UBK_OT_Base):
 
         if result.overlaps:
             self.warning(
-                f"Cage still intersects the sources ({result.overlaps} triangle pairs). "
-                "Raise the margin or the sampling."
+                f"{result.overlaps} cage/source triangle pairs still intersect. This is expected where "
+                "surfaces touch, because separation wins over clearance there."
             )
         self.info(
             f"Cage extrusion = {result.extrusion:.4f} ({result.used}/{result.samples} samples, "
