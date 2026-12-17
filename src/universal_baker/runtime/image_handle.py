@@ -217,7 +217,7 @@ class ImageHandle:
         if not self._tiles.is_empty:
             return
 
-        LOG.warning("Reloading TileSet")
+        LOG.info("Reloading TileSet")
         if self._resource.is_valid:
             tiles = self._resource.get_tileset()
             if tiles is not None:

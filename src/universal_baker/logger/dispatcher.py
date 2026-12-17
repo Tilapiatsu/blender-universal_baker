@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from .event import LogEvent
+from .severity import Severity
 from .sinks.base import BaseSink
 
 
@@ -56,3 +55,10 @@ class Dispatcher:
                 sink.close()
             except Exception:
                 pass
+
+    def set_level(self, name: str, level: Severity) -> bool:
+        sink = self._sinks.get(name)
+        if sink is None:
+            return False
+        sink.level = Severity(level)
+        return True

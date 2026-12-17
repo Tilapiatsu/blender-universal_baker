@@ -59,6 +59,10 @@ class Logger:
     def get_sink(self, name: str) -> BaseSink | None:
         return self.dispatcher.get(name)
 
+    def set_sink_level(self, name: str, level: Severity) -> bool:
+        """Change a sink's minimum severity on the fly (no new Logger needed)."""
+        return self.dispatcher.set_level(name, level)
+
     @property
     def ui_sinks(self) -> list[UISink]:
         return self.dispatcher.get_by_type(UISink.__name__)

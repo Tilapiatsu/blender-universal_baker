@@ -5,43 +5,8 @@ from typing import Any
 
 import bpy
 
-from .logger import Logger
-from .logger.blender import BlenderLoggerRuntime
-from .logger.middleware.statistics import StatisticsMiddleware
-from .logger.severity import Severity
-from .logger.sinks.console import ConsoleSink
-from .logger.sinks.file import FileSink
-from .logger.sinks.ui.sink import UISink
-from .logger_bake_middleware.bake_summary import BakeSummaryMiddleware
+from .logger_setup import LOG, LOG_RUNTIME, ui_sink  # noqa: F401  (re-exported: the rest of the addon keeps importing from .constant)
 from .resources.scene_view_transform import SceneViewTransform
-
-LOG = Logger("Universal Baker")
-LOG.dispatcher.add_sink(
-    name="console",
-    sink=ConsoleSink(level=Severity.DEBUG),
-)
-LOG.dispatcher.add_sink(
-    name="file",
-    sink=FileSink(filename="UniversalBaker.log", level=Severity.DEBUG),
-)
-ui_sink = UISink(
-    level=Severity.INFO,
-    channels={"uv_ownership", "bake", "mask", "accumulate", "pack"},
-)
-
-
-LOG.dispatcher.add_sink(
-    name="ui",
-    sink=ui_sink,
-)
-LOG.middleware.add(BakeSummaryMiddleware())
-LOG.middleware.add(StatisticsMiddleware())
-LOG_RUNTIME = BlenderLoggerRuntime(
-    logger=LOG,
-    ui_sink=ui_sink,
-    filter_property_name="ubk_logger_filter",
-    space_types={"VIEW_3D"},
-)
 
 BAKE_IMAGE_NODE_NAME = "UBK_BakeImage"
 BAKE_IMAGE_NODE_LABEL = "Universal Baker"
