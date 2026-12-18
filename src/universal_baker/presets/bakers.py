@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import pprint
+from pathlib import Path
 
 import bpy
 from bl_ui.utils import PresetPanel
@@ -257,10 +258,27 @@ apply_baker_collection_preset(
 )
 """
 
+    LOG.debug(f"Write {filepath}")
     with open(filepath, "w", encoding="utf-8") as file:
         file.write(script)
 
     return filepath
+
+
+def remove_baker_collection_preset(name: str):
+    directory = get_preset_directory()
+    filename = "".join(char for char in name if char.isalnum() or char in " _-").strip()
+
+    if not filename:
+        raise ValueError("Invalid preset name")
+
+    filepath = os.path.join(
+        directory,
+        f"{filename}.py",
+    )
+
+    LOG.debug(f"Removing {filepath}")
+    Path(filepath).unlink(missing_ok=True)
 
 
 class UBK_OT_add_bakers_preset(Operator):
@@ -272,15 +290,21 @@ class UBK_OT_add_bakers_preset(Operator):
         default="New Baker Preset",
     )
 
-    remove_name: BoolProperty(name="Remove Name", default=False)
+    remove_name: BoolProperty(name="Remove Name", default=False, options={"SKIP_SAVE"})
 
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        self.name = self.name.replace("_", " ")
+
         if self.remove_name:
-            # TODO: need to support removing preset
-            pass
+            try:
+                remove_baker_collection_preset(self.name)
+            except (OSError, ValueError) as exc:
+                self.report({"ERROR"}, str(exc))
+                return {"CANCELLED"}
+
         else:
             project = context.scene.ubk_project
             group = project.bake_groups[project.active_bake_group_index]
