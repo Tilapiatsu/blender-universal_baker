@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import bpy
 
+from ..constant import LOG
 from ..core.controller import BakeController
 from .base import UBK_OT_Base
 
@@ -66,12 +67,14 @@ class UBK_OT_FindTargetSourcePair(UBK_OT_Base):
         added_pairs = 0
         match self.search_in:
             case "SCENE":
+                LOG.info("Searching for pairs in current scene")
                 added_pairs = self.create_target_source_pair(
                     context,
                     context.scene.objects,
                     self._get_children_collections(context.scene.collection, []),
                 )
             case "BLEND":
+                LOG.info("Searching for pairs in current blend file")
                 added_pairs = self.create_target_source_pair(context, bpy.data.objects, bpy.data.collections)
             case _:
                 pass
@@ -171,15 +174,19 @@ class UBK_OT_FindTargetSourcePair(UBK_OT_Base):
         collection_result: list[bpy.types.Collection],
     ) -> list[bpy.types.Collection]:
         if collection in collection_result:
+            LOG.debug(f"{collection.name} already chosen : skipping ...")
             return collection_result
 
+        LOG.debug(f"parsing {collection.name}'s children ")
         for c in collection.children:
             if c in collection_result:
+                LOG.debug(f"{c.name} already chosen : skipping ...")
                 continue
 
-            collection_result.append(c)
+            collection_result += self._get_children_collections(c, collection_result)
 
-            self._get_children_collections(c, collection_result)
+            LOG.debug(f"Selecting {c.name}'s collection")
+            collection_result.append(c)
 
         return collection_result
 

@@ -223,6 +223,8 @@ class ProjectService:
             if item.collection == collection:
                 return item
 
+        LOG.info(f"Adding source collection object : {collection.name}")
+
         item = target_object.source_objects.add()
         item.collection = collection
         item.uuid = str(uuid4())
@@ -263,6 +265,8 @@ class ProjectService:
         for item in target_object.source_objects:
             if item.collection == collection:
                 return item
+
+        LOG.info(f"Adding source collection object : {collection.name}")
 
         item = target_object.source_objects.add()
         item.collection = collection
@@ -318,10 +322,10 @@ class ProjectService:
     ) -> None:
         source_object.collection_objects.clear()
 
-        source_list = target_object.source_object_list
-
         if source_object.collection is None:
             return
+
+        source_list = target_object.source_object_list
 
         cls._add_collection_objects(target_object, source_object, source_object.collection, source_list)
 
@@ -336,7 +340,7 @@ class ProjectService:
         if collection is None:
             return
 
-        for o in source_object.collection.objects:
+        for o in collection.objects:
             if o == target_object.object:
                 LOG.warning(f"Skipping target object {o.name}")
                 continue
@@ -346,8 +350,9 @@ class ProjectService:
 
             object = source_object.collection_objects.add()
             object.object = o
+            source_list += [o]
 
-        for c in source_object.collection.children:
+        for c in collection.children:
             cls._add_collection_objects(target_object, source_object, c, source_list)
 
     @staticmethod
