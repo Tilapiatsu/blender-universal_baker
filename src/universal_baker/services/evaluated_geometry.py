@@ -127,81 +127,155 @@ class EvaluatedGeometryService:
 
     @classmethod
     def _resolve_collection_instance(cls, source, depsgraph, result):
-        root_eval = source.evaluated_get(depsgraph)
-        instances = list(depsgraph.object_instances)
+        """Snapshot dependency-graph instances before processing them.
 
-        # Blender exposes the instancer through instance_object and/or parent.
-        # For nested collection instances, parent remains the owning instancer
-        # in supported dependency-graph versions. We accept both relationships
-        # and additionally walk the parent chain where Blender exposes it.
-        candidates = []
-        for instance in instances:
-            if not instance.is_instance:
+        `DepsgraphObjectInstance` is an iterator-backed RNA wrapper in Blender.
+        Keeping wrappers in a list is unsafe: advancing the iterator can
+        invalidate wrappers yielded earlier. Copy every required field while
+        the wrapper is current, then operate only on the snapshots.
+        """
+        @dataclass(frozen=True, slots=True)
+        class InstanceSnapshot:
+            object: object
+            object_ptr: int | None
+            instance_object_ptr: int | None
+            parent_ptr: int | None
+            matrix_world: object
+            persistent_id: tuple[int, ...]
+
+        def pointer(value):
+            if value is None:
+                return None
+            try:
+                return value.as_pointer()
+            except (AttributeError, ReferenceError):
+                return None
+
+        snapshots = []
+        # Do not call list(depsgraph.object_instances): the yielded
+        # DepsgraphObjectInstance wrappers may become invalid after iteration.
+        for instance in depsgraph.object_instances:
+            try:
+                is_instance = bool(instance.is_instance)
+                if not is_instance:
+                    continue
+
+                evaluated_object = instance.object
+                instance_object = getattr(instance, "instance_object", None)
+                parent = getattr(instance, "parent", None)
+                matrix_world = instance.matrix_world.copy()
+                persistent_id = tuple(instance.persistent_id)
+                snapshots.append(
+                    InstanceSnapshot(
+                        object=evaluated_object,
+                        object_ptr=pointer(evaluated_object),
+                        instance_object_ptr=pointer(instance_object),
+                        parent_ptr=pointer(parent),
+                        matrix_world=matrix_world,
+                        persistent_id=persistent_id,
+                    )
+                )
+            except ReferenceError:
+                # A dependency graph can be invalidated while being iterated
+                # by external handlers. Skip the stale entry; the final
+                # completeness check below will report a useful error.
                 continue
-            instancer = getattr(instance, "instance_object", None)
-            parent = getattr(instance, "parent", None)
-            if _same_id(instancer, root_eval) or _same_id(instancer, source):
-                candidates.append(instance)
-            elif _same_id(parent, root_eval) or _same_id(parent, source):
-                candidates.append(instance)
 
-        # A collection instance may expose its direct children with the source
-        # empty as `parent`; nested descendants are included when their parent
-        # is one of the already selected instancer objects.
-        selected = list(candidates)
-        selected_ids = {tuple(getattr(i, "persistent_id", ())) for i in selected}
-        selected_instancers = [
-            getattr(i, "object", None) for i in selected
-            if getattr(i, "object", None) is not None
-        ]
+        source_eval = source.evaluated_get(depsgraph)
+        root_ptrs = {pointer(source), pointer(source_eval)}
+        root_ptrs.discard(None)
+
+        # Select direct members of this particular collection instance.
+        selected = []
+        selected_keys = set()
+        for snapshot in snapshots:
+            if (
+                snapshot.parent_ptr in root_ptrs
+                or snapshot.instance_object_ptr in root_ptrs
+            ):
+                key = (
+                    snapshot.persistent_id,
+                    snapshot.object_ptr,
+                    tuple(
+                        round(value, 7)
+                        for row in snapshot.matrix_world
+                        for value in row
+                    ),
+                )
+                if key not in selected_keys:
+                    selected.append(snapshot)
+                    selected_keys.add(key)
+
+        # Expand nested collection instances. The next level is associated
+        # with an object emitted by the preceding level. Track both the
+        # evaluated object and its original/instancer identity.
+        selected_object_ptrs = {
+            snapshot.object_ptr
+            for snapshot in selected
+            if snapshot.object_ptr is not None
+        }
+
         changed = True
         while changed:
             changed = False
-            for instance in instances:
-                if not instance.is_instance:
+            for snapshot in snapshots:
+                key = (
+                    snapshot.persistent_id,
+                    snapshot.object_ptr,
+                    tuple(
+                        round(value, 7)
+                        for row in snapshot.matrix_world
+                        for value in row
+                    ),
+                )
+                if key in selected_keys:
                     continue
-                pid = tuple(getattr(instance, "persistent_id", ()))
-                if pid in selected_ids:
-                    continue
-                instancer = getattr(instance, "instance_object", None)
-                parent = getattr(instance, "parent", None)
-                if any(_same_id(instancer, obj) or _same_id(parent, obj) for obj in selected_instancers):
-                    selected.append(instance)
-                    selected_ids.add(pid)
-                    child = getattr(instance, "object", None)
-                    if child is not None:
-                        selected_instancers.append(child)
+
+                if (
+                    snapshot.parent_ptr in selected_object_ptrs
+                    or snapshot.instance_object_ptr in selected_object_ptrs
+                ):
+                    selected.append(snapshot)
+                    selected_keys.add(key)
+                    if snapshot.object_ptr is not None:
+                        selected_object_ptrs.add(snapshot.object_ptr)
                     changed = True
 
         seen = set()
-        for instance in selected:
-            evaluated = getattr(instance, "object", None)
-            if evaluated is None or evaluated.type != "MESH":
+        for snapshot in selected:
+            evaluated = snapshot.object
+            if evaluated is None:
+                continue
+            try:
+                if evaluated.type != "MESH":
+                    continue
+                mesh = bpy.data.meshes.new_from_object(
+                    evaluated,
+                    preserve_all_data_layers=True,
+                    depsgraph=depsgraph,
+                )
+            except ReferenceError:
                 continue
 
-            pid = tuple(getattr(instance, "persistent_id", ()))
-            matrix = instance.matrix_world.copy()
-            # Persistent IDs distinguish repeated instances of the same source
-            # object; matrix is included as a defensive discriminator.
-            key = (pid, tuple(round(v, 7) for row in matrix for v in row))
-            if key in seen:
-                continue
-            seen.add(key)
-
-            mesh = bpy.data.meshes.new_from_object(
-                evaluated,
-                preserve_all_data_layers=True,
-                depsgraph=depsgraph,
-            )
             if mesh is None:
                 continue
 
-            source_object = getattr(instance, "object", None)
-            name = f"{getattr(source_object, 'name', source.name)}_UBK_INSTANCE"
+            pid = snapshot.persistent_id
+            matrix = snapshot.matrix_world
+            key = (
+                pid,
+                tuple(round(v, 7) for row in matrix for v in row),
+            )
+            if key in seen:
+                bpy.data.meshes.remove(mesh)
+                continue
+            seen.add(key)
+
+            name = f"{evaluated.name}_UBK_INSTANCE"
             obj = bpy.data.objects.new(name, mesh)
             obj.matrix_world = matrix
             cls._copy_material_slots(evaluated, obj)
-            result.add(source_object or source, obj, mesh, matrix, pid)
+            result.add(evaluated, obj, mesh, matrix, pid)
 
         if not result.items:
             raise RuntimeError(
