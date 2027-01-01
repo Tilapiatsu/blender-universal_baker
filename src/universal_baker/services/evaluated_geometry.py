@@ -102,9 +102,7 @@ class EvaluatedGeometryService:
             elif source.type == "MESH":
                 cls._resolve_mesh_object(source, depsgraph, result)
             else:
-                LOG.warning(
-                    f"Skipping source '{source.name}': {source.type} does not provide mesh geometry"
-                )
+                LOG.warning(f"Skipping source '{source.name}': {source.type} does not provide mesh geometry")
             return result
         except Exception:
             result.cleanup()
@@ -134,6 +132,7 @@ class EvaluatedGeometryService:
         invalidate wrappers yielded earlier. Copy every required field while
         the wrapper is current, then operate only on the snapshots.
         """
+
         @dataclass(frozen=True, slots=True)
         class InstanceSnapshot:
             object: object
@@ -189,18 +188,11 @@ class EvaluatedGeometryService:
         selected = []
         selected_keys = set()
         for snapshot in snapshots:
-            if (
-                snapshot.parent_ptr in root_ptrs
-                or snapshot.instance_object_ptr in root_ptrs
-            ):
+            if snapshot.parent_ptr in root_ptrs or snapshot.instance_object_ptr in root_ptrs:
                 key = (
                     snapshot.persistent_id,
                     snapshot.object_ptr,
-                    tuple(
-                        round(value, 7)
-                        for row in snapshot.matrix_world
-                        for value in row
-                    ),
+                    tuple(round(value, 7) for row in snapshot.matrix_world for value in row),
                 )
                 if key not in selected_keys:
                     selected.append(snapshot)
@@ -209,11 +201,7 @@ class EvaluatedGeometryService:
         # Expand nested collection instances. The next level is associated
         # with an object emitted by the preceding level. Track both the
         # evaluated object and its original/instancer identity.
-        selected_object_ptrs = {
-            snapshot.object_ptr
-            for snapshot in selected
-            if snapshot.object_ptr is not None
-        }
+        selected_object_ptrs = {snapshot.object_ptr for snapshot in selected if snapshot.object_ptr is not None}
 
         changed = True
         while changed:
@@ -222,19 +210,12 @@ class EvaluatedGeometryService:
                 key = (
                     snapshot.persistent_id,
                     snapshot.object_ptr,
-                    tuple(
-                        round(value, 7)
-                        for row in snapshot.matrix_world
-                        for value in row
-                    ),
+                    tuple(round(value, 7) for row in snapshot.matrix_world for value in row),
                 )
                 if key in selected_keys:
                     continue
 
-                if (
-                    snapshot.parent_ptr in selected_object_ptrs
-                    or snapshot.instance_object_ptr in selected_object_ptrs
-                ):
+                if snapshot.parent_ptr in selected_object_ptrs or snapshot.instance_object_ptr in selected_object_ptrs:
                     selected.append(snapshot)
                     selected_keys.add(key)
                     if snapshot.object_ptr is not None:
