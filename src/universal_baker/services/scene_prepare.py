@@ -9,7 +9,6 @@ from ..runtime.asset_setup import AssetSetup
 from ..runtime.bake_objects import BakeObjects
 from ..services.evaluated_geometry import EvaluatedGeometry, EvaluatedGeometryService
 from .cage_skew import CustomCagePair
-from .evaluate_mesh import EvaluateObject
 from .visibility_override import VisibilityOverride
 
 
@@ -17,24 +16,25 @@ class ScenePrepare:
     bake_to_image: bool = True
     target_objects: list[UBK_TargetObject]
     bake_objects: dict[str, BakeObjects]
-    evaluate_targets: dict[str, EvaluateObject]
-    evaluate_cages: dict[str, EvaluateObject]
     visibility_override: list[VisibilityOverride]
     temporary_objects: list[bpy.types.Object]
     asset_setups: list[AssetSetup]
-    evaluated_geometries: list[EvaluatedGeometry]
+    evaluated_geometry: list[EvaluatedGeometry]
 
     def __init__(self) -> None:
         self.target_objects: list[UBK_TargetObject] = []
         self.bake_objects: dict[str, BakeObjects] = {}
-        self.evaluate_targets: dict[str, EvaluateObject] = {}
-        self.evaluate_cages: dict[str, EvaluateObject] = {}
         self.visibility_override: list[VisibilityOverride] = []
         self.asset_setups: list[AssetSetup] = []
-        self.evaluated_geometries: list[EvaluatedGeometry] = []
+        self.evaluated_geometry: list[EvaluatedGeometry] = []
 
     def add_target_object(self, target_object: UBK_TargetObject):
         self.target_objects.append(target_object)
+
+    def _resolve_geometry(self, obj):
+        geometry = EvaluatedGeometryService.resolve(obj)
+        self.evaluated_geometry.append(geometry)
+        return geometry
 
     def __enter__(self) -> dict[str, BakeObjects]:
         for obj in self.target_objects:
@@ -44,14 +44,16 @@ class ScenePrepare:
             LOG.debug(f"Prepare Object {obj.object.name}")
 
             source_objects = obj.enabled_source_object_list
-            depsgraph = bpy.context.evaluated_depsgraph_get()
+
+            resolved_sources = []
 
             for s in source_objects:
-                self.evaluated_geometries.append(EvaluatedGeometryService.resolve(s, depsgraph))
+                geometry = self._resolve_geometry(s)
+                resolved_sources.extend(geometry.objects)
 
             evaluated_source_objects = []
 
-            for o in self.evaluated_geometries:
+            for o in self.evaluated_geometry:
                 for s in o.objects:
                     # NOTE: Set source object invisible to camera
                     vo = VisibilityOverride(
@@ -78,14 +80,19 @@ class ScenePrepare:
                     message = "Cage Object Missing"
                     LOG.critical(message)
                     raise RuntimeError(message)
-                    return
 
                 vo = VisibilityOverride(cage, render=False)
                 vo.set_visibility()
                 self.visibility_override.append(vo)
 
             if self.bake_to_image:
-                evaluated_target = self._evaluate_target(target, obj.uuid)
+                evaluated_target = self._resolve_geometry(target)
+                if len(evaluated_target.objects) > 1:
+                    message = "Multiple targets found after evaluation"
+                    LOG.critical(message)
+                    raise RuntimeError(message)
+
+                evaluated_target = evaluated_target.objects[0]
                 if evaluated_target != target:
                     vo = VisibilityOverride(target, render=False)
                     vo.set_visibility()
@@ -96,7 +103,13 @@ class ScenePrepare:
                 self.visibility_override.append(vo)
                 target = evaluated_target
 
-            cage = self._evaluate_cage(cage, obj.uuid)
+            evaluated_cage = self._resolve_geometry(cage)
+            if len(evaluated_cage.objects) > 1:
+                message = "Multiple cages found after evaluation"
+                LOG.critical(message)
+                raise RuntimeError(message)
+
+            cage = evaluated_cage.objects[0]
 
             bake_object = BakeObjects(
                 target_object=target,
@@ -127,31 +140,15 @@ class ScenePrepare:
 
         return self.bake_objects
 
-    def _evaluate_target(self, obj: bpy.types.Object, uuid: str) -> bpy.types.Object:
-        evaluate_obj = EvaluateObject(obj)
-        self.evaluate_targets[uuid] = evaluate_obj
-        return evaluate_obj.evaluate()
-
-    def _evaluate_cage(self, obj: bpy.types.Object, uuid: str) -> bpy.types.Object:
-        evaluate_obj = EvaluateObject(obj)
-        self.evaluate_cages[uuid] = evaluate_obj
-        return evaluate_obj.evaluate()
-
     def __exit__(self, exc_type, exc_value, traceback):
-        LOG.debug("Clean Scene Preparation")
+        LOG.debug("Cleaning Scene Preparation")
         for vo in self.visibility_override:
             vo.revert_visibility()
-
-        for o in self.evaluate_targets.values():
-            o.cleanup()
-
-        for o in self.evaluate_cages.values():
-            o.cleanup()
 
         for s in self.asset_setups:
             s.cleanup()
 
-        for o in self.evaluated_geometries:
+        for o in self.evaluated_geometry:
             o.cleanup()
 
     @classmethod
