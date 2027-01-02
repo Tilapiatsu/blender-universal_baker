@@ -7,6 +7,7 @@ from ..properties.object import UBK_TargetObject
 from ..properties.settings_cage import UBK_CageSettings
 from ..runtime.asset_setup import AssetSetup
 from ..runtime.bake_objects import BakeObjects
+from ..services.evaluated_geometry import EvaluatedGeometry, EvaluatedGeometryService
 from .cage_skew import CustomCagePair
 from .evaluate_mesh import EvaluateObject
 from .visibility_override import VisibilityOverride
@@ -21,6 +22,7 @@ class ScenePrepare:
     visibility_override: list[VisibilityOverride]
     temporary_objects: list[bpy.types.Object]
     asset_setups: list[AssetSetup]
+    evaluated_geometries: list[EvaluatedGeometry]
 
     def __init__(self) -> None:
         self.target_objects: list[UBK_TargetObject] = []
@@ -29,6 +31,7 @@ class ScenePrepare:
         self.evaluate_cages: dict[str, EvaluateObject] = {}
         self.visibility_override: list[VisibilityOverride] = []
         self.asset_setups: list[AssetSetup] = []
+        self.evaluated_geometries: list[EvaluatedGeometry] = []
 
     def add_target_object(self, target_object: UBK_TargetObject):
         self.target_objects.append(target_object)
@@ -41,21 +44,29 @@ class ScenePrepare:
             LOG.debug(f"Prepare Object {obj.object.name}")
 
             source_objects = obj.enabled_source_object_list
+            depsgraph = bpy.context.evaluated_depsgraph_get()
 
             for s in source_objects:
-                # NOTE: Set source object invisible to camera
-                vo = VisibilityOverride(
-                    s,
-                    render=True,
-                    visible_camera=False,
-                    visible_diffuse=True,
-                    visible_glossy=True,
-                    visible_transmission=True,
-                    visible_volume_scatter=True,
-                    visible_shadow=True,
-                )
-                vo.set_visibility()
-                self.visibility_override.append(vo)
+                self.evaluated_geometries.append(EvaluatedGeometryService.resolve(s, depsgraph))
+
+            evaluated_source_objects = []
+
+            for o in self.evaluated_geometries:
+                for s in o.objects:
+                    # NOTE: Set source object invisible to camera
+                    vo = VisibilityOverride(
+                        s,
+                        render=True,
+                        visible_camera=False,
+                        visible_diffuse=True,
+                        visible_glossy=True,
+                        visible_transmission=True,
+                        visible_volume_scatter=True,
+                        visible_shadow=True,
+                    )
+                    vo.set_visibility()
+                    self.visibility_override.append(vo)
+                    evaluated_source_objects.append(s)
 
             target = obj.target_object
             target_original = obj.target_object
@@ -92,7 +103,7 @@ class ScenePrepare:
                 target_original=target_original,
                 cage_object=cage,
                 is_cage_generated=obj.settings_cage.is_cage_generated,
-                source_objects=source_objects,
+                source_objects=evaluated_source_objects,
             )
 
             if obj.have_source:
@@ -139,6 +150,9 @@ class ScenePrepare:
 
         for s in self.asset_setups:
             s.cleanup()
+
+        for o in self.evaluated_geometries:
+            o.cleanup()
 
     @classmethod
     def get_skew_cage(
