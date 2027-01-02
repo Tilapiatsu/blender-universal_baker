@@ -13,6 +13,26 @@ import bpy
 from ..constant import LOG
 
 LOG_SCOPE = "Evaluated Geometry"
+LOG_INSTANCES = False  # set True to dump every instance seen by the resolver
+
+
+def _pointer(value):
+    if value is None:
+        return None
+    try:
+        return value.as_pointer()
+    except (AttributeError, ReferenceError):
+        return None
+
+
+@dataclass(slots=True)
+class _CapturedInstance:
+    name: str
+    original: object
+    mesh: object
+    matrix_world: object
+    persistent_id: tuple
+    material_slots: list  # [(material, link)]
 
 
 def _same_id(a, b) -> bool:
@@ -122,148 +142,128 @@ class EvaluatedGeometryService:
         obj.matrix_world = evaluated.matrix_world.copy()
         cls._copy_material_slots(evaluated, obj)
         result.add(source, obj, mesh, obj.matrix_world)
+        cls._apply_material_slots(obj, [(s.material, s.link) for s in evaluated.material_slots])
 
     @classmethod
     def _resolve_collection_instance(cls, source, depsgraph, result):
-        """Snapshot dependency-graph instances before processing them.
+        """Select the instances emitted by `source` and snapshot them while the iterator is current.
 
-        `DepsgraphObjectInstance` is an iterator-backed RNA wrapper in Blender.
-        Keeping wrappers in a list is unsafe: advancing the iterator can
-        invalidate wrappers yielded earlier. Copy every required field while
-        the wrapper is current, then operate only on the snapshots.
+        The dependency graph flattens nested collection instances, and `instance.parent` is the
+        top-level emitter for every level. Membership is therefore decided by the parent alone.
+        Comparing instanced objects instead would also match every other instance of the same
+        collection.
         """
-
-        @dataclass(frozen=True, slots=True)
-        class InstanceSnapshot:
-            object: object
-            object_ptr: int | None
-            instance_object_ptr: int | None
-            parent_ptr: int | None
-            matrix_world: object
-            persistent_id: tuple[int, ...]
-
-        def pointer(value):
-            if value is None:
-                return None
-            try:
-                return value.as_pointer()
-            except (AttributeError, ReferenceError):
-                return None
-
-        snapshots = []
-        # Do not call list(depsgraph.object_instances): the yielded
-        # DepsgraphObjectInstance wrappers may become invalid after iteration.
-        for instance in depsgraph.object_instances:
-            try:
-                is_instance = bool(instance.is_instance)
-                if not is_instance:
-                    continue
-
-                evaluated_object = instance.object
-                instance_object = getattr(instance, "instance_object", None)
-                parent = getattr(instance, "parent", None)
-                matrix_world = instance.matrix_world.copy()
-                persistent_id = tuple(instance.persistent_id)
-                snapshots.append(
-                    InstanceSnapshot(
-                        object=evaluated_object,
-                        object_ptr=pointer(evaluated_object),
-                        instance_object_ptr=pointer(instance_object),
-                        parent_ptr=pointer(parent),
-                        matrix_world=matrix_world,
-                        persistent_id=persistent_id,
-                    )
-                )
-            except ReferenceError:
-                # A dependency graph can be invalidated while being iterated
-                # by external handlers. Skip the stale entry; the final
-                # completeness check below will report a useful error.
-                continue
-
         source_eval = source.evaluated_get(depsgraph)
-        root_ptrs = {pointer(source), pointer(source_eval)}
-        root_ptrs.discard(None)
+        root_ptrs = {p for p in (_pointer(source), _pointer(source_eval)) if p is not None}
 
-        # Select direct members of this particular collection instance.
-        selected = []
-        selected_keys = set()
-        for snapshot in snapshots:
-            if snapshot.parent_ptr in root_ptrs or snapshot.instance_object_ptr in root_ptrs:
-                key = (
-                    snapshot.persistent_id,
-                    snapshot.object_ptr,
-                    tuple(round(value, 7) for row in snapshot.matrix_world for value in row),
-                )
-                if key not in selected_keys:
-                    selected.append(snapshot)
-                    selected_keys.add(key)
-
-        # Expand nested collection instances. The next level is associated
-        # with an object emitted by the preceding level. Track both the
-        # evaluated object and its original/instancer identity.
-        selected_object_ptrs = {snapshot.object_ptr for snapshot in selected if snapshot.object_ptr is not None}
-
-        changed = True
-        while changed:
-            changed = False
-            for snapshot in snapshots:
-                key = (
-                    snapshot.persistent_id,
-                    snapshot.object_ptr,
-                    tuple(round(value, 7) for row in snapshot.matrix_world for value in row),
-                )
-                if key in selected_keys:
-                    continue
-
-                if snapshot.parent_ptr in selected_object_ptrs or snapshot.instance_object_ptr in selected_object_ptrs:
-                    selected.append(snapshot)
-                    selected_keys.add(key)
-                    if snapshot.object_ptr is not None:
-                        selected_object_ptrs.add(snapshot.object_ptr)
-                    changed = True
-
+        captured: list[_CapturedInstance] = []
         seen = set()
-        for snapshot in selected:
-            evaluated = snapshot.object
-            if evaluated is None:
-                continue
-            try:
-                if evaluated.type != "MESH":
-                    continue
-                mesh = bpy.data.meshes.new_from_object(
-                    evaluated,
-                    preserve_all_data_layers=True,
-                    depsgraph=depsgraph,
-                )
-            except ReferenceError:
-                continue
+        scanned = 0
 
-            if mesh is None:
-                continue
+        try:
+            for instance in depsgraph.object_instances:
+                try:
+                    if not instance.is_instance:
+                        continue
+                    scanned += 1
 
-            pid = snapshot.persistent_id
-            matrix = snapshot.matrix_world
-            key = (
-                pid,
-                tuple(round(v, 7) for row in matrix for v in row),
-            )
-            if key in seen:
-                bpy.data.meshes.remove(mesh)
-                continue
-            seen.add(key)
+                    evaluated = instance.object
+                    parent = instance.parent
+                    parent_ptr = _pointer(parent)
 
-            name = f"{evaluated.name}_UBK_INSTANCE"
-            obj = bpy.data.objects.new(name, mesh)
-            obj.matrix_world = matrix
-            cls._copy_material_slots(evaluated, obj)
-            result.add(evaluated, obj, mesh, matrix, pid)
+                    if LOG_INSTANCES:
+                        inst_obj = getattr(instance, "instance_object", None)
+                        LOG.debug(
+                            f"instance obj={evaluated.name if evaluated else None} "
+                            f"instance_object={inst_obj.name if inst_obj else None} "
+                            f"parent={parent.name if parent else None} "
+                            f"match={parent_ptr in root_ptrs} pid={tuple(instance.persistent_id)}"
+                        )
+
+                    if parent_ptr not in root_ptrs:
+                        continue
+                    if evaluated is None or evaluated.type != "MESH":
+                        continue
+
+                    matrix = instance.matrix_world.copy()
+                    pid = tuple(instance.persistent_id)
+                    name = evaluated.name
+                    key = (pid, name, tuple(round(v, 7) for row in matrix for v in row))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+
+                    mesh = bpy.data.meshes.new_from_object(
+                        evaluated, preserve_all_data_layers=True, depsgraph=depsgraph
+                    )
+                    if mesh is None:
+                        continue
+
+                    captured.append(
+                        _CapturedInstance(
+                            name=name,
+                            original=evaluated.original,
+                            mesh=mesh,
+                            matrix_world=matrix,
+                            persistent_id=pid,
+                            material_slots=[(slot.material, slot.link) for slot in evaluated.material_slots],
+                        )
+                    )
+                except ReferenceError:
+                    continue  # stale entry from a depsgraph invalidated during iteration
+        except Exception:
+            for item in captured:
+                cls._remove_mesh(item.mesh)
+            raise
+
+        # Build the objects after the iteration, from copies only.
+        try:
+            for item in captured:
+                obj = bpy.data.objects.new(f"{item.name}_UBK_INSTANCE", item.mesh)
+                obj.matrix_world = item.matrix_world
+                result.add(item.original or source, obj, item.mesh, item.matrix_world, item.persistent_id)
+                cls._apply_material_slots(obj, item.material_slots)
+        except Exception:
+            owned = {_pointer(i.mesh) for i in result.items}
+            for item in captured:
+                if _pointer(item.mesh) not in owned:
+                    cls._remove_mesh(item.mesh)
+            raise
+
+        LOG.debug(f"'{source.name}': {scanned} instances scanned, {len(captured)} meshes selected")
 
         if not result.items:
             raise RuntimeError(
-                f"No evaluated mesh instances found for collection instance '{source.name}'. "
-                "Check that the collection contains visible mesh objects and that the instance "
-                "is evaluated in the current view layer."
+                f"No evaluated mesh instances found for collection instance '{source.name}' "
+                f"({scanned} instances scanned). Check that the collection contains visible mesh "
+                "objects and that the instance is evaluated in the current view layer."
             )
+
+    @staticmethod
+    def _remove_mesh(mesh) -> None:
+        try:
+            bpy.data.meshes.remove(mesh)
+        except (ReferenceError, RuntimeError):
+            pass
+
+    @staticmethod
+    def _apply_material_slots(obj, slots) -> None:
+        """Restore slot links without duplicating slots that new_from_object already created."""
+        mesh = obj.data
+        if len(mesh.materials) == len(slots):
+            for target_slot, (material, link) in zip(obj.material_slots, slots):
+                target_slot.link = link
+                if link == "OBJECT":
+                    target_slot.material = material
+            return
+
+        mesh.materials.clear()
+        for material, link in slots:
+            mesh.materials.append(material)
+            target_slot = obj.material_slots[-1]
+            target_slot.link = link
+            if link == "OBJECT":
+                target_slot.material = material
 
     @staticmethod
     def _copy_material_slots(source, target):
